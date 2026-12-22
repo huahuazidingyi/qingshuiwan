@@ -1,0 +1,538 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum EnrollmentStatus {
+  REGISTERED
+  COMPLETED
+  CANCELLED
+}
+
+enum RewardOrderStatus {
+  UNUSED
+  USED
+  CANCELLED
+}
+
+enum ModerationStatus {
+  PENDING
+  PUBLISHED
+  REJECTED
+  OFFLINE
+}
+
+enum NeedStatus {
+  PENDING_REVIEW
+  PENDING_RESPONSE
+  PROCESSING
+  COMPLETED
+  REJECTED
+  OFFLINE
+}
+
+enum ActivityType {
+  VOLUNTEER
+  CULTURAL
+}
+
+enum ActivityStatus {
+  SIGNUP
+  PROGRAM_CALL
+  ENDED
+}
+
+enum FeedbackStatus {
+  PENDING
+  PROCESSING
+  REPLIED
+  ARCHIVED
+}
+
+enum LedgerType {
+  EARN
+  SPEND
+  ADJUSTMENT
+  REVERSAL
+}
+
+enum UploadOwnerType {
+  RESIDENT
+  ADMIN
+}
+
+model AdminRole {
+  id          String      @id @default(cuid())
+  code        String      @unique
+  name        String
+  permissions Json        @default("[]")
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  users       AdminUser[]
+}
+
+model AdminUser {
+  id           String         @id @default(cuid())
+  username     String         @unique
+  passwordHash String
+  displayName  String
+  phone        String?
+  status       AccountStatus  @default(ACTIVE)
+  roleId       String
+  role         AdminRole      @relation(fields: [roleId], references: [id])
+  lastLoginAt  DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  sessions     AdminSession[]
+
+  @@index([roleId])
+}
+
+model AdminSession {
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique
+  adminId    String
+  admin      AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+
+  @@index([adminId])
+  @@index([expiresAt])
+}
+
+model Resident {
+  id             String               @id @default(cuid())
+  openid         String?              @unique
+  unionid        String?
+  nickname       String
+  avatarUrl      String?
+  phone          String?
+  status         AccountStatus        @default(ACTIVE)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  sessions       ResidentSession[]
+  account        PointAccount?
+  enrollments    ServiceEnrollment[]
+  orders         RewardOrder[]
+  votes          TopicVote[]
+  posts          Post[]
+  comments       Comment[]
+  likes          PostLike[]
+  requestedNeeds ServiceNeed[]        @relation("NeedRequester")
+  respondedNeeds ServiceNeed[]        @relation("NeedResponder")
+  signups        ActivitySignup[]
+  programs       ProgramSubmission[]
+  feedbacks      Feedback[]
+  checkins       DailyCheckIn[]
+  progress       InteractionProgress?
+  uploads        Upload[]
+
+  @@index([status])
+}
+
+model ResidentSession {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  residentId String
+  resident   Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+
+  @@index([residentId])
+  @@index([expiresAt])
+}
+
+model Service {
+  id           String              @id @default(cuid())
+  title        String
+  category     String
+  description  String
+  timeText     String
+  location     String
+  points       Int
+  capacity     Int
+  duration     String
+  requirements Json                @default("[]")
+  image        String?
+  active       Boolean             @default(true)
+  isCustom     Boolean             @default(false)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  enrollments  ServiceEnrollment[]
+
+  @@index([active])
+}
+
+model ServiceEnrollment {
+  id            String           @id @default(cuid())
+  serviceId     String
+  service       Service          @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  residentId    String
+  resident      Resident         @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  status        EnrollmentStatus @default(REGISTERED)
+  date          String
+  pointsAwarded Int              @default(0)
+  completedAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@unique([serviceId, residentId])
+  @@index([residentId, status])
+}
+
+model Reward {
+  id           String        @id @default(cuid())
+  title        String
+  category     String
+  provider     String
+  points       Int
+  stock        Int
+  initialStock Int
+  description  String
+  rules        Json          @default("[]")
+  image        String?
+  icon         String?
+  active       Boolean       @default(true)
+  isCustom     Boolean       @default(false)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  orders       RewardOrder[]
+
+  @@index([active])
+}
+
+model RewardOrder {
+  id          String            @id @default(cuid())
+  orderNo     String            @unique
+  rewardId    String
+  reward      Reward            @relation(fields: [rewardId], references: [id], onDelete: Restrict)
+  residentId  String
+  resident    Resident          @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  pointsSpent Int
+  code        String            @unique
+  status      RewardOrderStatus @default(UNUSED)
+  date        String
+  redeemedAt  DateTime          @default(now())
+  usedAt      DateTime?
+
+  @@index([residentId])
+  @@index([rewardId])
+}
+
+model Topic {
+  id          String        @id @default(cuid())
+  title       String
+  tag         String
+  description String
+  deadline    String
+  multiple    Boolean       @default(false)
+  active      Boolean       @default(true)
+  isCustom    Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  options     TopicOption[]
+  votes       TopicVote[]
+
+  @@index([active])
+}
+
+model TopicOption {
+  id      String @id @default(cuid())
+  topicId String
+  topic   Topic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  label   String
+  votes   Int    @default(0)
+
+  @@index([topicId])
+}
+
+model TopicVote {
+  id         String   @id @default(cuid())
+  topicId    String
+  topic      Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  residentId String
+  resident   Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  optionIds  Json
+  date       String
+  createdAt  DateTime @default(now())
+
+  @@unique([topicId, residentId])
+}
+
+model Post {
+  id         String           @id @default(cuid())
+  authorId   String?
+  author     Resident?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorName String
+  content    String
+  image      String?
+  likes      Int              @default(0)
+  date       String
+  status     ModerationStatus @default(PENDING)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  comments   Comment[]
+  postLikes  PostLike[]
+
+  @@index([status, createdAt])
+  @@index([authorId])
+}
+
+model PostLike {
+  id         String   @id @default(cuid())
+  postId     String
+  post       Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  residentId String
+  resident   Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([postId, residentId])
+}
+
+model Comment {
+  id         String           @id @default(cuid())
+  postId     String
+  post       Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId   String?
+  author     Resident?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorName String
+  content    String
+  status     ModerationStatus @default(PENDING)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@index([postId, status])
+}
+
+model ServiceNeed {
+  id              String     @id @default(cuid())
+  category        String
+  title           String
+  description     String
+  expectTime      String
+  points          Int
+  requesterId     String?
+  requester       Resident?  @relation("NeedRequester", fields: [requesterId], references: [id], onDelete: SetNull)
+  requesterName   String
+  responderId     String?
+  responder       Resident?  @relation("NeedResponder", fields: [responderId], references: [id], onDelete: SetNull)
+  responderName   String?
+  status          NeedStatus @default(PENDING_REVIEW)
+  date            String
+  completionImage String?
+  completionNote  String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@index([status, createdAt])
+  @@index([requesterId])
+  @@index([responderId])
+}
+
+model Activity {
+  id          String              @id @default(cuid())
+  title       String
+  type        ActivityType
+  description String
+  date        String
+  location    String
+  quota       Int
+  points      Int                 @default(0)
+  costPoints  Int                 @default(0)
+  status      ActivityStatus      @default(SIGNUP)
+  image       String?
+  album       Json                @default("[]")
+  article     String?
+  isCustom    Boolean             @default(false)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  signups     ActivitySignup[]
+  programs    ProgramSubmission[]
+
+  @@index([status])
+}
+
+model ActivitySignup {
+  id         String   @id @default(cuid())
+  activityId String
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  residentId String
+  resident   Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  note       String?
+  date       String
+  createdAt  DateTime @default(now())
+
+  @@unique([activityId, residentId])
+  @@index([residentId])
+}
+
+model ProgramSubmission {
+  id          String   @id @default(cuid())
+  activityId  String
+  activity    Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  residentId  String
+  resident    Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  applicant   String
+  programType String
+  programName String
+  note        String
+  date        String
+  createdAt   DateTime @default(now())
+
+  @@unique([activityId, residentId])
+}
+
+model Feedback {
+  id         String         @id @default(cuid())
+  category   String
+  title      String
+  content    String
+  authorName String
+  contact    String?
+  anonymous  Boolean        @default(false)
+  status     FeedbackStatus @default(PENDING)
+  reply      String?
+  date       String
+  residentId String?
+  resident   Resident?      @relation(fields: [residentId], references: [id], onDelete: SetNull)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model BannerArticle {
+  id          String   @id @default(cuid())
+  title       String
+  cover       String
+  source      String
+  publishDate String
+  content     String
+  sortOrder   Int      @default(0)
+  published   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([published, sortOrder])
+}
+
+model Notice {
+  id          String    @id @default(cuid())
+  title       String
+  content     String
+  status      String    @default("草稿")
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model PointAccount {
+  residentId  String             @id
+  resident    Resident           @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  balance     Int                @default(0)
+  totalEarned Int                @default(0)
+  totalSpent  Int                @default(0)
+  version     Int                @default(0)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  ledger      PointLedgerEntry[]
+}
+
+model PointLedgerEntry {
+  id            String       @id @default(cuid())
+  accountId     String
+  account       PointAccount @relation(fields: [accountId], references: [residentId], onDelete: Cascade)
+  type          LedgerType
+  amount        Int
+  balanceAfter  Int
+  title         String
+  referenceType String?
+  referenceId   String?
+  referenceKey  String?      @unique
+  createdAt     DateTime     @default(now())
+
+  @@index([accountId, createdAt])
+}
+
+model DailyCheckIn {
+  id          String   @id @default(cuid())
+  residentId  String
+  resident    Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  checkinDate String
+  points      Int      @default(5)
+  createdAt   DateTime @default(now())
+
+  @@unique([residentId, checkinDate])
+}
+
+model InteractionProgress {
+  residentId           String   @id
+  resident             Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  likes                Int      @default(0)
+  comments             Int      @default(0)
+  rewardedLikeTiers    Int      @default(0)
+  rewardedCommentTiers Int      @default(0)
+  updatedAt            DateTime @updatedAt
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model IdempotencyRecord {
+  id           String   @id @default(cuid())
+  scope        String
+  key          String
+  requestHash  String
+  statusCode   Int?
+  responseBody Json?
+  resourceId   String?
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+
+  @@unique([scope, key])
+  @@index([expiresAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorType  String
+  actorId    String
+  actorName  String
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   Json?
+  requestId  String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorType, actorId])
+}
+
+model Upload {
+  id          String          @id @default(cuid())
+  objectKey   String          @unique
+  url         String
+  mimeType    String
+  size        Int?
+  ownerType   UploadOwnerType
+  ownerId     String
+  residentId  String?
+  resident    Resident?       @relation(fields: [residentId], references: [id], onDelete: SetNull)
+  confirmedAt DateTime?
+  createdAt   DateTime        @default(now())
+}
