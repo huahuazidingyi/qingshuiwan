@@ -2,6 +2,15 @@
 
 清水湾社区小程序的 uni-app（Vue 3 + Vite）实现，可直接编译为微信小程序，也可编译为 H5 用于本地调试。
 
+## 仓库结构
+
+```
+.
+├── src/ ...       # 小程序源码（uni-app，仓库根目录）
+├── admin/         # 管理后台源码（React + Vite 网页版，入口 /admin/，见 admin/README.md）
+└── ...
+```
+
 ## 技术栈
 
 - uni-app（Vue 3）`3.0.0-alpha-5040120261219001`（dist-tag `vue3`）
