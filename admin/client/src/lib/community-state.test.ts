@@ -104,7 +104,7 @@ describe("community demo seed state", () => {
     );
     expect(api.castVote("festival", ["market", "music"]).ok).toBe(true);
 
-    const raw = storage.get("qswpoints.community.demo.v1");
+    const raw = storage.get("qswpoints.community.demo.v2");
     expect(raw).toBeTruthy();
     const persisted = JSON.parse(raw!) as unknown;
     expect(isValidCommunityState(persisted)).toBe(true);

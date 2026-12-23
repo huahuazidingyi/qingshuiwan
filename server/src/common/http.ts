@@ -11,10 +11,14 @@ export type AdminPrincipal = {
   sessionId: string;
 };
 
-export type ResidentPrincipal = {
+export type ResidentProfile = {
   id: string;
   nickname: string;
   avatarUrl: string | null;
+  phone: string | null;
+};
+
+export type ResidentPrincipal = ResidentProfile & {
   sessionId: string;
 };
 

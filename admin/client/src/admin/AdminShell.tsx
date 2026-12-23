@@ -100,20 +100,22 @@ type Tab = { key: AdminModuleKey };
 
 export default function AdminShell({
   current,
+  canAccess,
   onChange,
   onLogout,
-  onReset,
   operator,
+  roleName,
   pending,
   title,
   subtitle,
   children,
 }: {
   current: AdminModuleKey;
+  canAccess: (key: AdminModuleKey) => boolean;
   onChange: (key: AdminModuleKey) => void;
   onLogout: () => void;
-  onReset: () => void;
   operator: string;
+  roleName: string;
   pending: Partial<Record<AdminModuleKey, number>>;
   title: string;
   subtitle: string;
@@ -136,7 +138,7 @@ export default function AdminShell({
   );
 
   const closeTab = (key: AdminModuleKey) => {
-    const next = tabs.filter(tab => tab.key !== key);
+    const next = tabs.filter(tab => tab.key !== key && canAccess(tab.key));
     if (!next.length) return;
     setTabs(next);
     if (key === current) onChange(next[next.length - 1].key);
@@ -160,6 +162,8 @@ export default function AdminShell({
 
         <nav className="admin-nav-groups">
           {ADMIN_GROUPS.map(group => {
+            const items = group.items.filter(item => canAccess(item.key));
+            if (!items.length) return null;
             const isCollapsed = collapsed.includes(group.label);
             const hasActive = group.items.some(item => item.key === current);
             return (
@@ -178,7 +182,7 @@ export default function AdminShell({
                 </button>
                 {!isCollapsed && (
                   <div className="admin-nav-group-items">
-                    {group.items.map(({ key, label, Icon }) => (
+                    {items.map(({ key, label, Icon }) => (
                       <button
                         key={key}
                         type="button"
@@ -204,13 +208,9 @@ export default function AdminShell({
             </span>
             <div>
               <strong>{operator}</strong>
-              <small>社区超级管理员</small>
+              <small>{roleName}</small>
             </div>
           </div>
-          <button type="button" className="admin-foot-link" onClick={onReset}>
-            <RotateCcw size={14} />
-            重置演示数据
-          </button>
           <a className="admin-foot-link" href="/">
             <Smartphone size={14} />
             居民端原型
@@ -221,7 +221,7 @@ export default function AdminShell({
       <div className="admin-main">
         <div className="admin-tabbar">
           <div className="admin-tabs">
-            {tabs.map(tab => (
+            {tabs.filter(tab => canAccess(tab.key)).map(tab => (
               <span
                 key={tab.key}
                 className={`admin-tab ${tab.key === current ? "active" : ""}`}
@@ -257,9 +257,9 @@ export default function AdminShell({
               <div className="admin-popover admin-notice-pop">
                 <strong>待处理事项</strong>
                 <p>当前共有 {totalPending} 项待处理内容，请到对应模块处理。</p>
-                <button type="button" onClick={() => onChange("content")}>
-                  前往邻里动态管理
-                </button>
+                {canAccess("needs") && <button type="button" onClick={() => onChange("needs")}>
+                  前往乐龄服务需求
+                </button>}
               </div>
             )}
             <button
@@ -290,25 +290,25 @@ export default function AdminShell({
                 <div className="admin-popover admin-user-pop">
                   <div>
                     <strong>{operator}</strong>
-                    <small>社区超级管理员</small>
+                    <small>{roleName}</small>
                   </div>
-                  <button type="button" onClick={() => onChange("settings")}>
-                    <Settings2 size={14} /> 账号与系统设置
-                  </button>
+                  {canAccess("settings") && <button type="button" onClick={() => onChange("settings")}>
+                    <Settings2 size={14} /> 系统设置
+                  </button>}
                   <button type="button" onClick={onLogout}>
                     <LogOut size={14} /> 退出登录
                   </button>
                 </div>
               )}
             </div>
-            <button
+            {canAccess("settings") && <button
               type="button"
               className="admin-icon-btn"
               aria-label="系统设置"
               onClick={() => onChange("settings")}
             >
               <Settings2 size={16} />
-            </button>
+            </button>}
           </div>
         </div>
 
@@ -319,7 +319,7 @@ export default function AdminShell({
           </div>
           <span className="admin-demo-stamp">
             <i />
-            演示环境 · 本地数据
+            清水湾社区 · 运营管理
           </span>
         </header>
 

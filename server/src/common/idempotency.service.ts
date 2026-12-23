@@ -1,5 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { Prisma, type PrismaClient } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from './prisma.service.js';
 
@@ -12,8 +12,9 @@ export class IdempotencyService {
     key: string | undefined,
     input: unknown,
     callback: (tx: Prisma.TransactionClient) => Promise<T>,
+    isolationLevel?: Prisma.TransactionIsolationLevel,
   ): Promise<T> {
-    if (!key) return this.prisma.$transaction(callback);
+    if (!key) return this.prisma.$transaction(callback, isolationLevel ? { isolationLevel } : undefined);
     if (key.length > 120) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_INVALID', message: '幂等键长度不正确。' });
 
     const requestHash = createHash('sha256').update(JSON.stringify(input ?? {})).digest('hex');
@@ -36,7 +37,7 @@ export class IdempotencyService {
           data: { statusCode: 200, responseBody: (result ?? {}) as Prisma.InputJsonValue },
         });
         return result;
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      }, { isolationLevel: isolationLevel ?? Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const record = await this.prisma.idempotencyRecord.findUnique({ where: { scope_key: { scope, key } } });

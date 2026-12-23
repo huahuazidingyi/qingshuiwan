@@ -1,5 +1,5 @@
-<script setup lang="ts">
-import Icon from './Icon.vue'
+﻿<script setup lang="ts">
+import { largeText } from '../store/text-mode';
 defineProps<{ title: string; subtitle?: string; back?: boolean }>()
 function goBack() {
   const pages = getCurrentPages()
@@ -9,11 +9,12 @@ function goBack() {
 </script>
 
 <template>
-  <view class="page-heading">
-    <view v-if="back" class="back" @click="goBack"><Icon name="back" :size="24" /></view>
+  <view class="page-heading" :class="{ 'qsw-large-text': largeText }">
+    <view v-if="back" class="back" @click="goBack"><up-icon name="arrow-left" :size="24" ></up-icon></view>
     <view>
       <view class="h1">{{ title }}</view>
       <view v-if="subtitle" class="sub">{{ subtitle }}</view>
     </view>
   </view>
 </template>
+

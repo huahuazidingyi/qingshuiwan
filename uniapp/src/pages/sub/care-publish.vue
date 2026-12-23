@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import AuthLoginModal from '../../components/AuthLoginModal.vue'
+import { largeText } from '../../store/text-mode'
 import { ref, reactive, computed } from 'vue'
 import { useCommunity } from '../../store/community'
-import Icon from '../../components/Icon.vue'
 
 type NeedCategory = '助餐' | '助医' | '家电维修' | '其他帮扶'
 const categoryOptions: NeedCategory[] = ['助餐', '助医', '家电维修', '其他帮扶']
@@ -23,14 +24,15 @@ function onCategoryChange(e: any) {
   form.category = categoryOptions[index] || categoryOptions[0]
 }
 
-function submit() {
-  const result = publishNeed({
+async function submit() {
+  const result = await publishNeed({
     category: form.category,
     title: form.title,
     description: form.description,
     expectTime: form.expectTime,
     points: 0,
   })
+  if (result.needLogin) return
   if (result.ok) {
     error.value = null
     done.value = true
@@ -54,11 +56,11 @@ function goCare() {
 </script>
 
 <template>
-  <view class="community-page publish-page">
+  <view :class="{ 'qsw-large-text': largeText }" class="community-page publish-page">
     <template v-if="done">
       <view class="publish-done">
         <view class="done-icon">
-          <Icon name="check" :size="28" />
+          <up-icon name="checkmark" :size="28" ></up-icon>
         </view>
         <view class="done-title">需求已提交</view>
         <view class="done-text">
@@ -75,7 +77,7 @@ function goCare() {
     <template v-else>
       <view class="publish-intro">
         <view class="intro-icon">
-          <Icon name="handHeart" :size="19" />
+          <up-icon name="heart-fill" :size="19" ></up-icon>
         </view>
         <view class="intro-body">
           <view class="intro-title">有需要，邻里来搭把手</view>
@@ -92,7 +94,7 @@ function goCare() {
             <picker mode="selector" :range="categoryOptions" :value="categoryIndex" @change="onCategoryChange">
               <view class="select-box">
                 <text class="select-value">{{ form.category }}</text>
-                <view class="select-arrow"><Icon name="chevron" :size="14" /></view>
+                <view class="select-arrow"><up-icon name="arrow-right" :size="14" ></up-icon></view>
               </view>
             </picker>
           </view>
@@ -135,7 +137,7 @@ function goCare() {
           </view>
 
           <view v-if="error" class="error-message">
-            <Icon name="close" :size="16" />
+            <up-icon name="close" :size="16" ></up-icon>
             <text class="error-text">{{ error }}</text>
           </view>
 
@@ -147,10 +149,11 @@ function goCare() {
       </view>
     </template>
   </view>
+    <AuthLoginModal />
 </template>
 
 <style scoped>
-.publish-page { padding: 28rpx 24rpx 100rpx; }
+.publish-page { padding: 28rpx 28rpx 100rpx; }
 
 .publish-intro {
   display: flex;
@@ -174,8 +177,8 @@ function goCare() {
   flex-shrink: 0;
 }
 .intro-body { flex: 1; min-width: 0; }
-.intro-title { font-size: 30rpx; font-weight: 650; color: #4a7b60; margin-bottom: 8rpx; }
-.intro-text { font-size: 25rpx; line-height: 1.75; color: #7d9686; }
+.intro-title { font-size: calc(30rpx * var(--qsw-text-scale, 1)); font-weight: 650; color: #4a7b60; margin-bottom: 8rpx; }
+.intro-text { font-size: calc(25rpx * var(--qsw-text-scale, 1)); line-height: 1.75; color: #7d9686; }
 
 .publish-form {
   background: #fff;
@@ -185,7 +188,7 @@ function goCare() {
 }
 .form-stack { display: flex; flex-direction: column; gap: 26rpx; }
 .form-field { display: flex; flex-direction: column; gap: 12rpx; }
-.form-label { font-size: 26rpx; color: #7d9089; font-weight: 600; }
+.form-label { font-size: calc(26rpx * var(--qsw-text-scale, 1)); color: #7d9089; font-weight: 600; }
 .form-label .req { font-style: normal; color: #c06a5c; margin-left: 4rpx; }
 .form-input,
 .select-box {
@@ -196,7 +199,7 @@ function goCare() {
   padding: 0 22rpx;
   height: 84rpx;
   line-height: 84rpx;
-  font-size: 28rpx;
+  font-size: calc(28rpx * var(--qsw-text-scale, 1));
   color: #253c39;
   background: #fbfdfc;
 }
@@ -207,7 +210,7 @@ function goCare() {
   border-radius: 16rpx;
   padding: 18rpx 22rpx;
   height: 300rpx;
-  font-size: 28rpx;
+  font-size: calc(28rpx * var(--qsw-text-scale, 1));
   line-height: 1.75;
   color: #253c39;
   background: #fbfdfc;
@@ -219,7 +222,7 @@ function goCare() {
 .counter-row {
   display: flex;
   justify-content: flex-end;
-  font-size: 24rpx;
+  font-size: calc(24rpx * var(--qsw-text-scale, 1));
   color: #9aada2;
 }
 
@@ -231,7 +234,7 @@ function goCare() {
   color: #b9524a;
   border-radius: 18rpx;
   padding: 22rpx 26rpx;
-  font-size: 28rpx;
+  font-size: calc(28rpx * var(--qsw-text-scale, 1));
 }
 .error-text { flex: 1; line-height: 1.6; }
 
@@ -249,7 +252,7 @@ function goCare() {
   width: 100%;
   padding: 16rpx 0;
   color: #8c9e93;
-  font-size: 26rpx;
+  font-size: calc(26rpx * var(--qsw-text-scale, 1));
 }
 
 .publish-done {
@@ -270,7 +273,7 @@ function goCare() {
   justify-content: center;
   margin: 0 auto 28rpx;
 }
-.done-title { font-size: 36rpx; font-weight: 650; color: #253c39; margin-bottom: 16rpx; }
-.done-text { font-size: 27rpx; line-height: 1.8; color: #83958b; margin-bottom: 36rpx; }
+.done-title { font-size: calc(36rpx * var(--qsw-text-scale, 1)); font-weight: 650; color: #253c39; margin-bottom: 16rpx; }
+.done-text { font-size: calc(27rpx * var(--qsw-text-scale, 1)); line-height: 1.8; color: #83958b; margin-bottom: 36rpx; }
 .done-actions { display: flex; flex-direction: column; gap: 18rpx; }
 </style>

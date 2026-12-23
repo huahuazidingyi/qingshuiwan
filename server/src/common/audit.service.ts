@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from './prisma.service.js';
 
 export type AuditInput = {
@@ -16,8 +17,8 @@ export type AuditInput = {
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async write(input: AuditInput) {
-    return this.prisma.auditLog.create({
+  async write(input: AuditInput, db: Prisma.TransactionClient = this.prisma) {
+    return db.auditLog.create({
       data: {
         ...input,
         metadata: input.metadata as never,

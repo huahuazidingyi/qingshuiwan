@@ -1,4 +1,4 @@
-﻿import {
+import {
   BadRequestException,
   ConflictException,
   Injectable,
@@ -127,6 +127,7 @@ export class AdminService {
       const row = await tx.service.update({
         where: { id },
         data: {
+          ...(typeof input.active === 'boolean' ? { active: input.active } : {}),
           ...(input.title !== undefined ? { title: text(input.title, '', 100) } : {}),
           ...(input.category !== undefined ? { category: text(input.category, '', 50) } : {}),
           ...(input.description !== undefined ? { description: text(input.description, '', 2000) } : {}),
@@ -142,7 +143,7 @@ export class AdminService {
       });
       return mapService(row);
     }).then(async row => {
-      await this.auditWrite(actor, 'SERVICE_UPDATED', 'SERVICE', id, ctx, { title: row.title });
+      await this.auditWrite(actor, 'SERVICE_UPDATED', 'SERVICE', id, ctx, { title: row.title, active: row.active });
       return row;
     });
   }
@@ -195,6 +196,7 @@ export class AdminService {
       const row = await tx.reward.update({
         where: { id },
         data: {
+          ...(typeof input.active === 'boolean' ? { active: input.active } : {}),
           ...(input.title !== undefined ? { title: text(input.title, '', 100) } : {}),
           ...(input.category !== undefined ? { category: text(input.category, '', 50) } : {}),
           ...(input.provider !== undefined ? { provider: text(input.provider, '', 100) } : {}),
@@ -208,7 +210,7 @@ export class AdminService {
       });
       return mapReward(row);
     }).then(async row => {
-      await this.auditWrite(actor, 'REWARD_UPDATED', 'REWARD', id, ctx, { title: row.title });
+      await this.auditWrite(actor, 'REWARD_UPDATED', 'REWARD', id, ctx, { title: row.title, active: row.active });
       return row;
     });
   }
@@ -518,6 +520,11 @@ export class AdminService {
         throw new ConflictException({ code: 'ENROLLMENT_CANCELLED', message: '已取消的报名不能结算。' });
       }
       const points = Math.max(0, enrollment.service.points);
+      const updated = await tx.serviceEnrollment.updateMany({
+        where: { id, status: EnrollmentStatus.REGISTERED },
+        data: { status: EnrollmentStatus.COMPLETED, pointsAwarded: points, completedAt: new Date() },
+      });
+      if (!updated.count) throw new ConflictException({ code: 'ENROLLMENT_CHANGED', message: '报名状态已变更，请刷新后重试。' });
       if (points > 0) {
         await this.points.award(tx, {
           residentId: enrollment.residentId, amount: points, title: `志愿服务：${enrollment.service.title}`,
@@ -525,10 +532,6 @@ export class AdminService {
           referenceKey: `service-enrollment:${enrollment.id}`,
         });
       }
-      await tx.serviceEnrollment.update({
-        where: { id },
-        data: { status: EnrollmentStatus.COMPLETED, pointsAwarded: points, completedAt: new Date() },
-      });
       return { id: enrollment.id, completed: true, pointsAwarded: points, message: `服务已完成，已发放 ${points} 积分。` };
     });
     await this.auditWrite(actor, 'ENROLLMENT_COMPLETED', 'SERVICE_ENROLLMENT', id, ctx, { pointsAwarded: result.pointsAwarded });
@@ -550,17 +553,20 @@ export class AdminService {
       if (order.status === RewardOrderStatus.CANCELLED) {
         throw new ConflictException({ code: 'ORDER_CANCELLED', message: '该兑换记录已取消。' });
       }
-      const updated = await tx.rewardOrder.update({
-        where: { id: order.id },
+      const updated = await tx.rewardOrder.updateMany({
+        where: { id: order.id, status: RewardOrderStatus.UNUSED },
         data: { status: RewardOrderStatus.USED, usedAt: new Date() },
-        include: { reward: true, resident: true },
       });
-      return { ...mapOrder(updated), message: '兑换码核销成功。' };
-    }).then(async row => {
-      await this.auditWrite(actor, 'ORDER_REDEEMED', 'REWARD_ORDER', row.id, ctx, { orderNo: row.orderNo });
-      return row;
-    });
+      if (!updated.count) throw new ConflictException({ code: 'ORDER_STATUS_CHANGED', message: '兑换记录状态已变更，请刷新后重试。' });
+      await this.audit.write({
+        actorType: 'ADMIN', actorId: actor.id, actorName: actor.displayName,
+        action: 'ORDER_REDEEMED', targetType: 'REWARD_ORDER', targetId: order.id,
+        requestId: ctx.requestId, metadata: { orderNo: order.orderNo },
+      }, tx);
+      return { ...mapOrder({ ...order, status: RewardOrderStatus.USED }), message: '兑换码核销成功。' };
+    }, Prisma.TransactionIsolationLevel.ReadCommitted);
   }
+
   async saveInteractionRules(input: JsonRecord, actor: AdminPrincipal, ctx: AdminCtx) {
     return this.idempotency.execute('admin:rules:save', ctx.idempotencyKey, input, async () => {
       const rules = {
@@ -819,6 +825,19 @@ export class AdminService {
     };
   }
 
+  async getHomeConfig() {
+    return { hiddenEntries: await this.settings.getHiddenHomeEntries() };
+  }
+
+  async saveHomeConfig(input: JsonRecord) {
+    const allowed = new Set(['care', 'neighborhood', 'activities', 'volunteer', 'exchange', 'feedback']);
+    if (!Array.isArray(input.hiddenEntries) || input.hiddenEntries.some(value => typeof value !== 'string' || !allowed.has(value))) {
+      throw new BadRequestException({ code: 'INVALID_HOME_ENTRIES', message: '快捷入口配置无效。' });
+    }
+    const hiddenEntries = await this.settings.set('hiddenHomeEntries', [...new Set(input.hiddenEntries as string[])]);
+    return { hiddenEntries };
+  }
+
   async getSettings() {
     const [system, interactionRules] = await Promise.all([
       this.settings.getSystemSettings(),
@@ -828,7 +847,7 @@ export class AdminService {
   }
 
   async saveSettings(input: JsonRecord, actor: AdminPrincipal, ctx: AdminCtx) {
-    return this.idempotency.execute('admin:settings:save', ctx.idempotencyKey, input, async () => {
+    return this.idempotency.execute('admin:settings:save', ctx.idempotencyKey, input, async tx => {
       const system = (input.system ?? input) as Record<string, unknown>;
       const data = {
         communityName: text(system.communityName, '清水湾社区', 80),
@@ -838,7 +857,8 @@ export class AdminService {
         dataDays: String(system.dataDays ?? '365').slice(0, 10),
         announcement: text(system.announcement, '', 500),
       };
-      await this.settings.set('system', data);
+      await this.settings.set('system', data, tx);
+      let interactionRules = await tx.setting.findUnique({ where: { key: 'interactionRules' } }).then(row => row?.value ?? DEFAULT_INTERACTION_RULES);
       if (input.interactionRules && typeof input.interactionRules === 'object') {
         const rulesInput = input.interactionRules as JsonRecord;
         const rules = {
@@ -847,12 +867,13 @@ export class AdminService {
           commentThreshold: Math.max(0, int(rulesInput.commentThreshold, DEFAULT_INTERACTION_RULES.commentThreshold)),
           commentPoints: Math.max(0, int(rulesInput.commentPoints, DEFAULT_INTERACTION_RULES.commentPoints)),
         };
-        await this.settings.set('interactionRules', rules);
+        interactionRules = await this.settings.set('interactionRules', rules, tx);
       }
-      return this.getSettings();
-    }).then(async row => {
-      await this.auditWrite(actor, 'SETTINGS_SAVED', 'SETTING', 'system', ctx);
-      return row;
+      await this.audit.write({
+        actorType: 'ADMIN', actorId: actor.id, actorName: actor.displayName,
+        action: 'SETTINGS_SAVED', targetType: 'SETTING', targetId: 'system', requestId: ctx.requestId,
+      }, tx);
+      return { system: data, interactionRules };
     });
   }
 }

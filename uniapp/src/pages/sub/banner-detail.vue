@@ -1,8 +1,8 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
+import { largeText } from '../../store/text-mode'
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { useCommunity } from '../../store/community'
-import Icon from '../../components/Icon.vue'
 
 /**
  * 首页 banner 轮播点击后进入的富文本文章详情页。
@@ -120,9 +120,9 @@ const blocks = computed<ArticleBlock[]>(() => parseArticle(article.value?.conten
 </script>
 
 <template>
-  <view class="community-page detail-page banner-detail article-view">
+  <view :class="{ 'qsw-large-text': largeText }" class="community-page detail-page banner-detail article-view">
     <view v-if="!article" class="empty-state">
-      <view class="ic"><Icon name="camera" :size="46" /></view>
+      <view class="ic"><up-icon name="file-text" :size="46" ></up-icon></view>
       <view class="h3">内容暂未发布</view>
     </view>
 
@@ -174,14 +174,14 @@ const blocks = computed<ArticleBlock[]>(() => parseArticle(article.value?.conten
 
 .article-header { padding: 44rpx 36rpx 28rpx; }
 .article-title {
-  font-size: 48rpx;
+  font-size: calc(48rpx * var(--qsw-text-scale, 1));
   line-height: 1.4;
   color: #1f3a2e;
   font-weight: 700;
   margin: 0 0 28rpx;
   letter-spacing: 0.6rpx;
 }
-.article-meta { display: flex; align-items: center; gap: 16rpx; font-size: 27rpx; color: #93a69b; }
+.article-meta { display: flex; align-items: center; gap: 16rpx; font-size: calc(27rpx * var(--qsw-text-scale, 1)); color: #93a69b; }
 .article-avatar { width: 44rpx; height: 44rpx; border-radius: 50%; background: #edf5ea; flex-shrink: 0; }
 .article-source { color: #5b8f72; font-weight: 600; }
 .article-date { color: #9fb0a6; }
@@ -196,10 +196,10 @@ const blocks = computed<ArticleBlock[]>(() => parseArticle(article.value?.conten
 }
 
 .article-body { padding: 20rpx 36rpx 36rpx; }
-.rich-block { margin: 0 0 30rpx; font-size: 32rpx; line-height: 1.85; color: #35453d; }
+.rich-block { margin: 0 0 30rpx; font-size: calc(32rpx * var(--qsw-text-scale, 1)); line-height: 1.85; color: #35453d; }
 .rich-block.rich-lead {
   color: #4a6557;
-  font-size: 31rpx;
+  font-size: calc(31rpx * var(--qsw-text-scale, 1));
   background: #f3f8f3;
   border-left: 6rpx solid #168773;
   padding: 20rpx 24rpx;
@@ -208,27 +208,27 @@ const blocks = computed<ArticleBlock[]>(() => parseArticle(article.value?.conten
 }
 .rich-block.rich-h2 {
   color: #244238;
-  font-size: 37rpx;
+  font-size: calc(37rpx * var(--qsw-text-scale, 1));
   font-weight: 700;
   line-height: 1.4;
   margin: 48rpx 0 24rpx;
   padding-left: 20rpx;
   border-left: 8rpx solid #168773;
 }
-.rich-block.rich-h3 { color: #2f5544; font-size: 33rpx; font-weight: 650; margin: 40rpx 0 16rpx; }
+.rich-block.rich-h3 { color: #2f5544; font-size: calc(33rpx * var(--qsw-text-scale, 1)); font-weight: 650; margin: 40rpx 0 16rpx; }
 .rich-block.rich-blockquote {
   margin: 36rpx 0;
   padding: 24rpx 28rpx;
   background: #f7faf7;
   border-radius: 16rpx;
   color: #6d8176;
-  font-size: 29rpx;
+  font-size: calc(29rpx * var(--qsw-text-scale, 1));
   line-height: 1.75;
 }
 .rich-block.rich-figure { margin: 32rpx 0; }
 .rich-text { white-space: pre-wrap; }
 .rich-img { display: block; width: 100%; border-radius: 16rpx; background: #eef2f0; }
-.rich-caption { font-size: 25rpx; color: #9aaca3; text-align: center; margin-top: 12rpx; line-height: 1.6; }
+.rich-caption { font-size: calc(25rpx * var(--qsw-text-scale, 1)); color: #9aaca3; text-align: center; margin-top: 12rpx; line-height: 1.6; }
 .rich-block.rich-list { margin-bottom: 32rpx; }
 .rich-li { display: flex; align-items: flex-start; gap: 14rpx; margin-bottom: 16rpx; line-height: 1.85; }
 .rich-bullet { color: #168773; font-weight: 700; flex-shrink: 0; }
@@ -241,7 +241,9 @@ const blocks = computed<ArticleBlock[]>(() => parseArticle(article.value?.conten
   margin: 36rpx 36rpx 0;
   padding-top: 28rpx;
   border-top: 1rpx solid #eef2ef;
-  font-size: 25rpx;
+  font-size: calc(25rpx * var(--qsw-text-scale, 1));
   color: #a9b8af;
 }
 </style>
+
+

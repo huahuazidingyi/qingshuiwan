@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useAdminCommunity } from "@/contexts/CommunityContext";
+import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
-import { useCommunity } from "@/contexts/CommunityContext";
+import { apiRequest, getErrorMessage } from "@/lib/api";
+import type { AdminRole, AdminUser, AuditLogItem, AuditLogPage } from "@/lib/admin-types";
+import type { InteractionRules } from "@/lib/community-data";
 import {
   AdminButton,
   AdminCard,
@@ -47,176 +50,196 @@ function fields(keyword: string, setKeyword: (v: string) => void, status: string
   ];
 }
 
-type AdminAccount = {
-  id: string;
-  name: string;
-  account: string;
-  role: string;
-  phone: string;
-  lastLogin: string;
-  status: "启用" | "停用";
-};
+const emptyAdmin = { username: "", displayName: "", phone: "", roleCode: "", password: "" };
+const statusLabel = (status: string) => status === "ACTIVE" ? "启用" : "停用";
+const dateTime = (value: string | null) => value ? new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false }) : "—";
 
-const seedAdmins: AdminAccount[] = [
-  { id: "a1", name: "admin", account: "admin", role: "超级管理员", phone: "138****0001", lastLogin: "2026-12-10 17:42", status: "启用" },
-  { id: "a2", name: "王社工", account: "wang.shegong", role: "内容审核员", phone: "139****2210", lastLogin: "2026-12-10 16:05", status: "启用" },
-  { id: "a3", name: "李海", account: "li.hai", role: "社区工作人员", phone: "135****7733", lastLogin: "2026-12-09 11:28", status: "启用" },
-  { id: "a4", name: "周敏", account: "zhou.min", role: "积分审核员", phone: "137****6651", lastLogin: "2026-12-08 09:17", status: "停用" },
-];
+type AdminDialog = { kind: "create" | "roles" } | { kind: "status" | "delete" | "password"; account: AdminUser };
 
 export function AdminsAdmin() {
-  const [accounts, setAccounts] = useState(seedAdmins);
-  const [roles, setRoles] = useState(["超级管理员", "内容审核员", "社区工作人员", "积分审核员"]);
-  const [open, setOpen] = useState(false);
-  const [roleOpen, setRoleOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", account: "", role: "社区工作人员", phone: "" });
-  const [newRole, setNewRole] = useState("");
+  const [accounts, setAccounts] = useState<AdminUser[]>([]);
+  const [roles, setRoles] = useState<AdminRole[]>([]);
+  const [dialog, setDialog] = useState<AdminDialog | null>(null);
+  const [form, setForm] = useState(emptyAdmin);
   const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null);
-  const list = useList(accounts, (row, keyword, status) => (status === "全部" || row.status === status) && `${row.name}${row.account}${row.role}`.includes(keyword));
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const [revision, reload] = useState(0);
+  const list = useList(accounts, (row, keyword, status) => (status === "全部" || statusLabel(row.status) === status) && `${row.name}${row.username}${row.role}`.toLowerCase().includes(keyword.trim().toLowerCase()));
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setError("");
+    void Promise.all([apiRequest<AdminUser[]>("/admin/admins", { signal }), apiRequest<AdminRole[]>("/admin/roles", { signal })])
+      .then(([users, availableRoles]) => { if (!signal.aborted) { setAccounts(users); setRoles(availableRoles); } })
+      .catch(err => { if (!signal.aborted) setError(getErrorMessage(err)); });
+    return () => controller.abort();
+  }, [revision]);
 
+  const open = (next: AdminDialog) => { setForm(emptyAdmin); setFlash(null); setDialog(next); };
+  const close = () => { if (!pending) { setForm(emptyAdmin); setDialog(null); } };
+  const field = (key: keyof typeof emptyAdmin, value: string) => setForm(previous => ({ ...previous, [key]: value }));
+  const save = async () => {
+    if (!dialog || pending || dialog.kind === "roles") return;
+    if ((dialog.kind === "create" || dialog.kind === "password") && form.password.length < 6) {
+      setFlash({ ok: false, text: "密码至少 6 位。" }); return;
+    }
+    if (dialog.kind === "create" && (!form.username.trim() || !form.roleCode)) {
+      setFlash({ ok: false, text: "请填写账号并选择角色。" }); return;
+    }
+    setPending(true);
+    try {
+      if (dialog.kind === "create") await apiRequest("/admin/admins", { method: "POST", body: form });
+      if ("account" in dialog) {
+        const path = `/admin/admins/${encodeURIComponent(dialog.account.id)}`;
+        if (dialog.kind === "status") await apiRequest(`${path}/status`, { method: "PATCH", body: { status: dialog.account.status === "ACTIVE" ? "DISABLED" : "ACTIVE" } });
+        if (dialog.kind === "delete") await apiRequest(path, { method: "DELETE" });
+        if (dialog.kind === "password") await apiRequest(`${path}/reset-password`, { method: "POST", body: { password: form.password } });
+      }
+      setDialog(null); setForm(emptyAdmin); setFlash({ ok: true, text: "操作成功。" });
+      list.setPage(1); reload(value => value + 1);
+    } catch (err) { setFlash({ ok: false, text: getErrorMessage(err) }); }
+    finally { setPending(false); }
+  };
   return (
     <>
-      <AdminFlash flash={flash} />
-      <FilterBar
-        fields={fields(list.keyword, list.setKeyword, list.status, list.setStatus, ["启用", "停用"], "账号 / 姓名")}
-        onSearch={list.apply}
-        onReset={list.reset}
-      />
-      <AdminCard
-        title="管理员列表"
-        desc="后台账号、角色分配与登录状态；演示账号 admin / 123456"
-        action={<div style={{ display: "flex", gap: 8 }}><AdminButton tone="ghost" onClick={() => setRoleOpen(true)}>角色管理</AdminButton><AdminButton onClick={() => setOpen(true)}><Plus size={14} /> 新增管理员</AdminButton></div>}
-      >
-        <AdminTable<AdminAccount>
-          columns={[
-            { title: "姓名", render: r => <span className="cell-title">{r.name}</span> },
-            { title: "登录账号", render: r => r.account },
-            { title: "角色", render: r => r.role },
-            { title: "手机号", render: r => r.phone },
-            { title: "最后登录", render: r => r.lastLogin },
-            { title: "状态", render: r => <StatusPill status={r.status} /> },
-            { title: "操作", render: r => (
-              <>
-                <LinkButton label={r.status === "启用" ? "停用" : "启用"} onClick={() => setAccounts(prev => prev.map(item => item.id === r.id ? { ...item, status: item.status === "启用" ? "停用" : "启用" } : item))} />
-                <LinkButton label="删除" tone="danger" onClick={() => { setAccounts(prev => prev.filter(item => item.id !== r.id)); setFlash({ ok: true, text: "账号已删除（演示数据）。" }); }} />
-              </>
-            ) },
-          ]}
-          rows={list.paged}
-          rowKey={r => r.id}
-        />
+      {!dialog && <AdminFlash flash={flash} />}
+      {error && <><AdminFlash flash={{ ok: false, text: error }} /><AdminButton onClick={() => reload(value => value + 1)}>重新加载</AdminButton></>}
+      <FilterBar fields={fields(list.keyword, list.setKeyword, list.status, list.setStatus, ["启用", "停用"], "账号 / 姓名")} onSearch={list.apply} onReset={list.reset} />
+      <AdminCard title="管理员列表" desc="管理后台账号、分配角色及查看最近登录时间" action={<><AdminButton tone="ghost" onClick={() => open({ kind: "roles" })}>查看角色</AdminButton><AdminButton onClick={() => open({ kind: "create" })}><Plus size={14} /> 新增管理员</AdminButton></>}>
+        <AdminTable<AdminUser> columns={[
+          { title: "姓名", render: row => row.name }, { title: "登录账号", render: row => row.username },
+          { title: "角色", render: row => row.role }, { title: "手机号", render: row => row.phone || "—" },
+          { title: "最后登录", render: row => dateTime(row.lastLoginAt) },
+          { title: "状态", render: row => <StatusPill status={statusLabel(row.status)} /> },
+          { title: "操作", render: row => <>
+            <LinkButton label={row.status === "ACTIVE" ? "停用" : "启用"} onClick={() => open({ kind: "status", account: row })} />
+            <LinkButton label="重置密码" onClick={() => open({ kind: "password", account: row })} />
+            <LinkButton label="删除" tone="danger" onClick={() => open({ kind: "delete", account: row })} />
+          </> },
+        ]} rows={list.paged} rowKey={row => row.id} />
         <AdminPager total={list.rows.length} page={list.page} size={PAGE_SIZE} onPage={list.setPage} />
       </AdminCard>
-
-      <AdminModal open={open} title="新增管理员" onClose={() => setOpen(false)} onSave={() => {
-        if (!form.name.trim() || !form.account.trim()) { setFlash({ ok: false, text: "请填写姓名和登录账号。" }); return; }
-        setAccounts(prev => [{ id: `a-${Date.now()}`, ...form, phone: form.phone || "未登记", lastLogin: "未登录", status: "启用" }, ...prev]);
-        setOpen(false); setForm({ name: "", account: "", role: "社区工作人员", phone: "" });
-        setFlash({ ok: true, text: "管理员已新增，可使用账号登录（演示）。" });
-      }}>
-        <div className="admin-inline-form">
-          <AdminFormField label="姓名"><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></AdminFormField>
-          <AdminFormField label="登录账号"><input value={form.account} onChange={e => setForm({ ...form, account: e.target.value })} /></AdminFormField>
-          <AdminFormField label="角色"><select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>{roles.map(role => <option key={role}>{role}</option>)}</select></AdminFormField>
-          <AdminFormField label="手机号"><input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} /></AdminFormField>
-        </div>
-      </AdminModal>
-
-      <AdminModal open={roleOpen} title="角色管理" onClose={() => setRoleOpen(false)} onSave={() => {
-        if (!newRole.trim()) { setFlash({ ok: false, text: "请填写角色名称。" }); return; }
-        setRoles(prev => [...prev, newRole.trim()]); setNewRole(""); setRoleOpen(false);
-        setFlash({ ok: true, text: "角色已新增。" });
-      }}>
-        <div className="admin-role-list">
-          {roles.map(role => <div key={role}><span>{role}</span><small>{accounts.filter(a => a.role === role).length} 人</small></div>)}
-        </div>
-        <AdminFormField label="新增角色"><input value={newRole} onChange={e => setNewRole(e.target.value)} placeholder="例如：数据统计员" /></AdminFormField>
+      <AdminModal open={!!dialog} title={dialog ? { create: "新增管理员", roles: "后台角色", status: "确认变更账号状态", delete: "确认删除账号", password: "重置密码" }[dialog.kind] : ""} onClose={close} onSave={pending || dialog?.kind === "roles" ? undefined : save}>
+        {dialog?.kind === "roles" && <AdminTable<AdminRole> columns={[
+          { title: "角色", render: row => row.name }, { title: "账号数", render: row => row.userCount }, { title: "权限", render: row => row.permissions.join("、") || "—" },
+        ]} rows={roles} rowKey={row => row.id} />}
+        {dialog?.kind === "create" && <>
+          <AdminFormField label="登录账号"><input value={form.username} maxLength={50} onChange={e => field("username", e.target.value)} /></AdminFormField>
+          <AdminFormField label="姓名"><input value={form.displayName} maxLength={50} onChange={e => field("displayName", e.target.value)} /></AdminFormField>
+          <AdminFormField label="手机号"><input value={form.phone} maxLength={30} onChange={e => field("phone", e.target.value)} /></AdminFormField>
+          <AdminFormField label="角色"><select value={form.roleCode} onChange={e => field("roleCode", e.target.value)}><option value="">请选择</option>{roles.map(role => <option key={role.id} value={role.code}>{role.name}</option>)}</select></AdminFormField>
+        </>}
+        {dialog && "account" in dialog && <p>账号：{dialog.account.username}。{dialog.kind === "password" ? "重置后旧会话将失效。" : dialog.kind === "delete" ? "删除后无法登录。" : dialog.account.status === "ACTIVE" ? "停用后旧会话将失效。" : "启用后可重新登录。"}</p>}
+        {(dialog?.kind === "create" || dialog?.kind === "password") && <AdminFormField label="新密码"><input type="password" autoComplete="new-password" value={form.password} onChange={e => field("password", e.target.value)} /></AdminFormField>}
+        <AdminFlash flash={flash} />
       </AdminModal>
     </>
   );
 }
 
-type Log = { id: string; time: string; operator: string; module: string; action: string; ip: string; result: "成功" | "失败" };
-
-const seedLogs: Log[] = [
-  { id: "l1", time: "2026-12-10 17:42:08", operator: "admin", module: "内容审核", action: "通过动态「屋顶花园的月季」", ip: "127.0.0.1", result: "成功" },
-  { id: "l2", time: "2026-12-10 16:20:31", operator: "王社工", module: "服务需求", action: "审核通过需求「微波炉不加热」", ip: "127.0.0.1", result: "成功" },
-  { id: "l3", time: "2026-12-10 15:07:12", operator: "admin", module: "积分管理", action: "确认兑换权益「邻里咖啡体验券」", ip: "127.0.0.1", result: "成功" },
-  { id: "l4", time: "2026-12-10 11:44:55", operator: "李海", module: "社区活动", action: "发布活动「邻里秋日节」", ip: "127.0.0.1", result: "成功" },
-  { id: "l5", time: "2026-12-09 18:31:02", operator: "admin", module: "系统管理", action: "修改系统参数「积分兑换比例」", ip: "127.0.0.1", result: "成功" },
-  { id: "l6", time: "2026-12-09 09:12:46", operator: "周敏", module: "登录", action: "登录失败：密码错误", ip: "127.0.0.1", result: "失败" },
-];
-
 export function LogsAdmin() {
-  const list = useList(seedLogs, (row, keyword, status) => (status === "全部" || row.result === status) && `${row.operator}${row.action}${row.module}`.includes(keyword));
+  const [action, setAction] = useState("");
+  const [actorId, setActorId] = useState("");
+  const [query, setQuery] = useState({ action: "", actorId: "", page: 1 });
+  const [data, setData] = useState<AuditLogPage | null>(null);
+  const [error, setError] = useState("");
+  const [detail, setDetail] = useState<AuditLogItem | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const params = new URLSearchParams({ action: query.action, actorId: query.actorId, page: String(query.page), pageSize: String(PAGE_SIZE) });
+    setError(""); setData(null);
+    void apiRequest<AuditLogPage>(`/admin/audit-logs?${params}`, { signal })
+      .then(result => { if (!signal.aborted) setData(result); })
+      .catch(err => { if (!signal.aborted) setError(getErrorMessage(err)); });
+    return () => controller.abort();
+  }, [query]);
   return (
     <>
-      <FilterBar fields={fields(list.keyword, list.setKeyword, list.status, list.setStatus, ["成功", "失败"], "操作人 / 内容")} onSearch={list.apply} onReset={list.reset} />
-      <AdminCard title="操作日志" desc="记录后台关键操作，仅用于原型演示">
-        <AdminTable<Log>
-          columns={[
-            { title: "操作时间", render: r => r.time },
-            { title: "操作人", render: r => r.operator },
-            { title: "模块", render: r => r.module },
-            { title: "操作内容", render: r => <span className="cell-title">{r.action}</span> },
-            { title: "IP", render: r => r.ip },
-            { title: "结果", render: r => <StatusPill status={r.result === "成功" ? "已通过" : "已驳回"} /> },
-          ]}
-          rows={list.paged}
-          rowKey={r => r.id}
-        />
-        <AdminPager total={list.rows.length} page={list.page} size={PAGE_SIZE} onPage={list.setPage} />
+      <FilterBar fields={[{ label: "操作代码", value: action, onChange: setAction, placeholder: "例如 ADMIN_USER_CREATED" }, { label: "操作人 ID", value: actorId, onChange: setActorId, placeholder: "输入完整 ID" }]} onSearch={() => setQuery({ action: action.trim(), actorId: actorId.trim(), page: 1 })} onReset={() => { setAction(""); setActorId(""); setQuery({ action: "", actorId: "", page: 1 }); }} />
+      <AdminCard title="操作日志" desc="查看后端记录的关键操作，按操作代码或操作人 ID 查询">
+        {error ? <><AdminFlash flash={{ ok: false, text: error }} /><AdminButton onClick={() => setQuery(previous => ({ ...previous }))}>重试</AdminButton></> : !data ? <p>加载中…</p> : <>
+          <AdminTable<AuditLogItem> columns={[
+            { title: "操作时间", render: row => dateTime(row.createdAt) },
+            { title: "操作人", render: row => <>{row.actorName || row.actorType}<span className="cell-sub">{row.actorId}</span></> },
+            { title: "操作代码", render: row => row.action }, { title: "对象类型", render: row => row.targetType },
+            { title: "详情", render: row => <LinkButton label="查看" onClick={() => setDetail(row)} /> },
+          ]} rows={data.items} rowKey={row => row.id} />
+          <AdminPager total={data.total} page={data.page} size={data.pageSize} onPage={page => setQuery(previous => ({ ...previous, page }))} />
+        </>}
       </AdminCard>
+      <AdminModal open={!!detail} title="审计详情" onClose={() => setDetail(null)}>
+        <p>对象 ID：{detail?.targetId || "—"}</p><p>请求 ID：{detail?.requestId || "—"}</p>
+        <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(detail?.detail, null, 2)}</pre>
+      </AdminModal>
     </>
   );
 }
 
 const quickEntries = [
-  { title: "乐龄服务", link: "/care", icon: "HeartHandshake" },
-  { title: "邻里动态", link: "/neighborhood", icon: "MessageCircle" },
-  { title: "社区活动", link: "/activities", icon: "CalendarHeart" },
-  { title: "志愿服务", link: "/volunteer", icon: "HandHeart" },
-  { title: "积分通兑", link: "/exchange", icon: "Gift" },
-  { title: "意见反馈", link: "/feedback", icon: "Mailbox" },
+  { title: "乐龄服务", id: "care", link: "/care", icon: "HeartHandshake" },
+  { title: "邻里动态", id: "neighborhood", link: "/neighborhood", icon: "MessageCircle" },
+  { title: "社区活动", id: "activities", link: "/activities", icon: "CalendarHeart" },
+  { title: "志愿服务", id: "volunteer", link: "/volunteer", icon: "HandHeart" },
+  { title: "积分通兑", id: "exchange", link: "/exchange", icon: "Gift" },
+  { title: "意见反馈", id: "feedback", link: "/feedback", icon: "Mailbox" },
 ];
 
 export function ConfigAdmin() {
   const [tab, setTab] = useState<"轮播图" | "快捷入口" | "公告栏">("轮播图");
   const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null);
-  const [hidden, setHidden] = useState<string[]>([]);
+  const { state } = useAdminCommunity();
+  const [hidden, setHidden] = useState<string[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  const latest = state.notices.filter(notice => notice.status === "已发布").sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""))[0];
+  const load = () => void apiRequest<{ hiddenEntries: string[] }>("/admin/home-config")
+    .then(result => { setHidden(result.hiddenEntries); setFlash(null); })
+    .catch(error => setFlash({ ok: false, text: getErrorMessage(error) }));
+  const toggle = async (id: string) => {
+    if (!hidden || saving) return;
+    setSaving(true);
+    try {
+      const hiddenEntries = hidden.includes(id) ? hidden.filter(value => value !== id) : [...hidden, id];
+      const result = await apiRequest<{ hiddenEntries: string[] }>("/admin/home-config", { method: "PUT", body: { hiddenEntries } });
+      setHidden(result.hiddenEntries);
+      setFlash({ ok: true, text: "首页快捷入口已更新。" });
+    } catch (error) { setFlash({ ok: false, text: getErrorMessage(error) }); }
+    finally { setSaving(false); }
+  };
 
   return (
     <>
       <AdminFlash flash={flash} />
       <div className="admin-tabs-inline">
-        {(["轮播图", "快捷入口", "公告栏"] as const).map(item => <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item}配置</button>)}
+        {(["轮播图", "快捷入口", "公告栏"] as const).map(item => <button key={item} className={tab === item ? "active" : ""} onClick={() => { setTab(item); if (item === "快捷入口" && !hidden) load(); }}>{item}配置</button>)}
       </div>
       {tab === "轮播图" && <BannerArticleManager />}
       {tab === "快捷入口" && (
-        <AdminCard title="金刚区快捷入口" desc="控制居民端首页快捷入口的显示与顺序">
-          <AdminTable
+        <AdminCard title="金刚区快捷入口" desc="控制小程序首页快捷入口是否显示">
+          {hidden ? <AdminTable
             columns={[
               { title: "入口名称", render: (r: (typeof quickEntries)[number]) => <span className="cell-title">{r.title}</span> },
               { title: "跳转链接", render: (r: (typeof quickEntries)[number]) => r.link },
               { title: "图标", render: (r: (typeof quickEntries)[number]) => r.icon },
-              { title: "状态", render: (r: (typeof quickEntries)[number]) => <StatusPill status={hidden.includes(r.title) ? "已下架" : "已发布"} /> },
-              { title: "操作", render: (r: (typeof quickEntries)[number]) => <LinkButton label={hidden.includes(r.title) ? "显示" : "隐藏"} tone={hidden.includes(r.title) ? "primary" : "danger"} onClick={() => setHidden(prev => hidden.includes(r.title) ? prev.filter(t => t !== r.title) : [...prev, r.title])} /> },
+              { title: "状态", render: (r: (typeof quickEntries)[number]) => <StatusPill status={hidden.includes(r.id) ? "已下架" : "已发布"} /> },
+              { title: "操作", render: (r: (typeof quickEntries)[number]) => <LinkButton label={hidden.includes(r.id) ? "显示" : "隐藏"} tone={hidden.includes(r.id) ? "primary" : "danger"} onClick={() => void toggle(r.id)} /> },
             ]}
             rows={quickEntries}
             rowKey={r => r.title}
-          />
+          /> : <AdminButton onClick={load}>加载配置</AdminButton>}
         </AdminCard>
       )}
       {tab === "公告栏" && (
-        <AdminCard title="首页公告栏" desc="居民端首页顶部滚动提示">
+        <AdminCard title="首页公告栏" desc="小程序首页展示最近发布的一条公告">
           <div className="admin-config-note">公告栏内容由「内容管理 - 通知公告」统一维护，发布后自动同步到居民端通知页。</div>
           <AdminTable
             columns={[
-              { title: "当前公告", render: () => "社区积分，让志愿付出更有回响" },
+              { title: "当前公告", render: row => row.title },
               { title: "显示位置", render: () => "居民端首页 / 社区通知" },
               { title: "状态", render: () => <StatusPill status="已发布" /> },
             ]}
-            rows={[{ id: "notice-1" }]}
+            rows={latest ? [latest] : []}
             rowKey={r => r.id}
           />
         </AdminCard>
@@ -224,8 +247,6 @@ export function ConfigAdmin() {
     </>
   );
 }
-
-const SETTINGS_KEY = "qswpoints.admin.settings.v1";
 
 const defaultSettings = {
   communityName: "清水湾社区",
@@ -237,26 +258,34 @@ const defaultSettings = {
 
 type Settings = typeof defaultSettings;
 
-function readSettings(): Settings {
-  try {
-    const raw = window.localStorage.getItem(SETTINGS_KEY);
-    return raw ? { ...defaultSettings, ...JSON.parse(raw) } : defaultSettings;
-  } catch {
-    return defaultSettings;
-  }
-}
+type SettingsResponse = { system: Settings; interactionRules: InteractionRules };
 
 export function SettingsAdmin() {
-  const [settings, setSettings] = useState<Settings>(readSettings);
+  const [settings, setSettings] = useState<Settings>(defaultSettings);
+  const [rules, setRules] = useState<InteractionRules | null>(null);
+  const [saving, setSaving] = useState(false);
   const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    void apiRequest<SettingsResponse>("/admin/settings", { signal: controller.signal })
+      .then(data => { setSettings(data.system); setRules(data.interactionRules); })
+      .catch(error => { if (!controller.signal.aborted) setFlash({ ok: false, text: getErrorMessage(error) }); });
+    return () => controller.abort();
+  }, []);
+  const save = async () => {
+    if (!rules || saving) return;
+    setSaving(true);
+    try {
+      await apiRequest("/admin/settings", { method: "PUT", body: { system: settings } });
+      setFlash({ ok: true, text: "系统参数已保存。" });
+    } catch (error) { setFlash({ ok: false, text: getErrorMessage(error) }); }
+    finally { setSaving(false); }
+  };
   const set = (key: keyof Settings, value: string) => setSettings(prev => ({ ...prev, [key]: value }));
   return (
     <>
       <AdminFlash flash={flash} />
-      <AdminCard title="系统参数" desc="基础信息、审核策略与积分规则（演示配置保存在当前浏览器）" action={<AdminButton onClick={() => {
-        try { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* ignore */ }
-        setFlash({ ok: true, text: "系统参数已保存。" });
-      }}>保存设置</AdminButton>}>
+      <AdminCard title="系统参数" desc="基础信息、审核策略与积分规则" action={rules && <AdminButton onClick={save}>{saving ? "保存中…" : "保存设置"}</AdminButton>}>
         <div className="admin-settings-form">
           <div className="admin-settings-group">
             <h3>基础信息</h3>
@@ -275,10 +304,10 @@ export function SettingsAdmin() {
             <h3>积分规则</h3>
             <div className="admin-inline-form">
               <AdminFormField label="积分功能"><select value={settings.pointsEnabled} onChange={e => set("pointsEnabled", e.target.value)}><option>开启</option><option>关闭</option></select></AdminFormField>
-              <AdminFormField label="演示数据保留天数"><input value={settings.dataDays} onChange={e => set("dataDays", e.target.value)} /></AdminFormField>
+              <p className="admin-muted">暂停期间仍可点赞和评论，期间达成的互动奖励不补发。</p>
             </div>
           </div>
-          <InteractionRulesSection />
+          {rules && <InteractionRulesSection rules={rules} />}
         </div>
       </AdminCard>
     </>
@@ -286,9 +315,7 @@ export function SettingsAdmin() {
 }
 
 /** 邻里互动积分：点赞/评论达到指定次数后奖励积分，数量由后台配置并同步到居民端。 */
-function InteractionRulesSection() {
-  const { state, saveInteractionRules } = useCommunity();
-  const rules = state.interactionRules;
+function InteractionRulesSection({ rules }: { rules: InteractionRules }) {
   const [form, setForm] = useState({
     likeThreshold: String(rules.likeThreshold),
     likePoints: String(rules.likePoints),
@@ -297,14 +324,21 @@ function InteractionRulesSection() {
   });
   const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const save = () => {
-    const result = saveInteractionRules({
+  const save = async () => {
+    const values = {
       likeThreshold: Number(form.likeThreshold),
       likePoints: Number(form.likePoints),
       commentThreshold: Number(form.commentThreshold),
       commentPoints: Number(form.commentPoints),
-    });
-    setFlash({ ok: result.ok, text: result.message });
+    };
+    if (!Object.values(values).every(value => Number.isSafeInteger(value) && value >= 0)) {
+      setFlash({ ok: false, text: "请输入非负整数。" });
+      return;
+    }
+    try {
+      await apiRequest("/admin/interaction-rules", { method: "PUT", body: values });
+      setFlash({ ok: true, text: "互动规则已保存。" });
+    } catch (error) { setFlash({ ok: false, text: getErrorMessage(error) }); }
   };
 
   return (

@@ -5,17 +5,17 @@
 ## 仓库结构
 
 ```
-.
-├── src/ ...       # 小程序源码（uni-app，仓库根目录）
-├── admin/         # 管理后台源码（React + Vite 网页版，入口 /admin/，见 admin/README.md）
-└── ...
+qingshuiwan/
+├── admin/   # 管理后台（React + Vite）
+├── server/  # 唯一后端（NestJS + PostgreSQL）
+└── uniapp/  # 微信小程序（当前目录）
 ```
 
 ## 技术栈
 
 - uni-app（Vue 3）`3.0.0-alpha-5040120261219001`（dist-tag `vue3`）
 - Vue `^3.5.13`、Vite `5.2.8`
-- 状态管理：Vue `reactive` 单例 Store + 本地存储（key 与网页原型保持一致）
+- 状态管理：Vue `reactive` Store，业务数据由 `server` API 提供；本地仅保留会话和界面偏好
 - 样式：rpx + 全局 class 体系（集中在 `src/App.vue`）
 
 ## 目录结构
@@ -25,13 +25,14 @@ src/
 ├── App.vue                # 全局样式体系
 ├── main.ts                # 应用入口
 ├── pages.json             # 页面路由 / 分包 / tabBar
-├── manifest.json          # 应用配置（mp-weixin appid 待填写）
-├── components/            # Icon / PageHeader / Modal / ServiceCard / RewardCard
+├── manifest.json          # 应用配置（微信 AppID 位于 mp-weixin.appid）
+├── components/            # PageHeader / Modal / ServiceCard / RewardCard
 ├── data/
 │   ├── community-data.ts  # 类型定义与种子数据
 │   └── assets.ts          # 本地静态图映射
 ├── store/community.ts     # 核心状态与全部业务动作（报名、兑换、积分、审核…）
 ├── static/img/            # 静态图片
+├── static/tabbar/         # 原生底栏 PNG（uview-plus 字形，普通 / 选中）
 └── pages/
     ├── home|care|neighborhood|exchange|profile   # 主包 5 个 tab 页
     └── sub/               # 分包 14 页（活动、详情、发布、凭证、反馈等）
@@ -46,11 +47,15 @@ src/
 
 | key | 用途 |
 | --- | --- |
-| `qswpoints.community.demo.v2` | 社区业务数据（服务、活动、动态、积分流水、订单等） |
-| `qswpoints.daily-checkin.v1` | 每日签到记录 |
+| `qsw.resident.token.v1` | 居民登录会话 |
 | `qswpoints.text-mode.v1` | 大字版开关 |
 
 ## 运行与构建
+
+先启动同级 `server`。H5 开发时可省略 API 地址，由 Vite 转发 `/api/v1` 到本机 3000 端口。
+微信小程序没有浏览器代理，编译前将 `.env.example` 复制为 `.env.local`，把 `VITE_API_BASE_URL` 改为设备可访问的完整 API 地址。真机不能用 `localhost` 访问电脑上的后端；正式环境应使用 HTTPS 并配置微信小程序的请求合法域名（包括图片上传所用的对象存储域名）。微信登录还需在后端配置与小程序 AppID 对应的 `WECHAT_APPID` 和 `WECHAT_SECRET`，不要将 Secret 写入前端文件。
+
+如果默认图标字体 CDN 在部署环境不可用，可以将 `node_modules/uview-plus/components/u-icon/upicon.ttf` 部署到自己的 HTTPS 静态资源域名，配置 `VITE_UVIEW_ICON_FONT_URL` 后重新构建。请在微信开发者工具和真机上确认字体可加载。
 
 ```bash
 npm install --legacy-peer-deps
@@ -70,5 +75,5 @@ npm run dev:h5
 
 ## 说明
 
-- 数据层为本地演示数据（`src/data/community-data.ts` 种子 + 本地存储持久化），未接后端接口。
-- `src/manifest.json` 中 `mp-weixin.appid` 默认为空，正式绑定/发布前需填写。
+- 社区数据由根目录 `server` 提供，小程序仅本地保存会话和界面偏好。
+- 若切换小程序账号，请同步修改 `mp-weixin.appid` 和后端 `.env` 中对应的微信配置。

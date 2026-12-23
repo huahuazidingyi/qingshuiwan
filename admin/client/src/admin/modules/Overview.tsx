@@ -1,6 +1,5 @@
 import {
   ArrowRight,
-  CalendarHeart,
   ClipboardCheck,
   Coins,
   HandHeart,
@@ -8,20 +7,27 @@ import {
   MessageCircle,
   Users,
 } from "lucide-react";
-import { useCommunity } from "@/contexts/CommunityContext";
+import { useAdminCommunity } from "@/contexts/CommunityContext";
 import { AdminPanel, AdminStat, AdminEmpty, StatusPill } from "../ui";
 import type { AdminModuleKey } from "../AdminShell";
 
 export default function AdminOverview({
   onJump,
+  canAccess,
 }: {
   onJump: (key: AdminModuleKey) => void;
+  canAccess: (key: AdminModuleKey) => boolean;
 }) {
-  const { state, activities } = useCommunity();
+  const { state, activities } = useAdminCommunity();
 
   const pendingNeeds = state.needs.filter(n => n.status === "待审核");
   const offlinePosts = state.posts.filter(p => p.status === "已下架");
-  const pendingTotal = pendingNeeds.length;
+  const pendingPosts = state.posts.filter(post => post.status === "待审核");
+  const pendingComments = state.posts.flatMap(post => post.comments).filter(comment => comment.status === "待审核");
+  const pendingFeedback = state.feedbacks.filter(item => item.status === "待处理");
+  const pendingContent = pendingPosts.length + pendingComments.length;
+  const pendingTotal = pendingNeeds.length + pendingContent + pendingFeedback.length;
+  const signupCount = state.activitySignupRecords.length;
 
   const publishedPosts = state.posts.filter(p => p.status === "已发布").length;
   const activeNeeds = state.needs.filter(
@@ -31,26 +37,26 @@ export default function AdminOverview({
   const todo = [
     {
       key: "content" as AdminModuleKey,
-      label: "邻里动态管理",
+      label: "待审核动态和评论",
       detail: `共 ${state.posts.length} 条动态 · ${offlinePosts.length} 条已下架`,
-      count: 0,
+      count: pendingContent,
       Icon: ClipboardCheck,
       tone: "amber",
     },
     {
       key: "needs" as AdminModuleKey,
       label: "待审核乐龄服务需求",
-      detail: `${activeNeeds} 条正在响应中`,
+      detail: `${activeNeeds} 条等待响应或处理中`,
       count: pendingNeeds.length,
       Icon: HandHeart,
       tone: "green",
     },
     {
-      key: "activities" as AdminModuleKey,
-      label: "社区活动",
-      detail: `${activities.length} 个活动 · ${state.activitySignups.length} 人次报名`,
-      count: state.activitySignups.length,
-      Icon: CalendarHeart,
+      key: "topics" as AdminModuleKey,
+      label: "待处理意见反馈",
+      detail: `共 ${state.feedbacks.length} 条反馈`,
+      count: pendingFeedback.length,
+      Icon: Mailbox,
       tone: "rose",
     },
   ];
@@ -59,12 +65,15 @@ export default function AdminOverview({
     ...pendingNeeds.map(need => ({
       id: `need-${need.id}`,
       kind: "服务需求",
+      date: need.date,
       who: need.requester,
       text: `【${need.category}】${need.title}`,
       status: need.status,
       to: "needs" as AdminModuleKey,
     })),
-  ].slice(0, 6);
+    ...pendingPosts.map(post => ({ id: `post-${post.id}`, kind: "邻里动态", date: post.date, who: post.author, text: post.content, status: post.status, to: "content" as AdminModuleKey })),
+    ...pendingComments.map(comment => ({ id: `comment-${comment.id}`, kind: "动态评论", date: comment.date ?? "", who: comment.author, text: comment.content, status: comment.status, to: "content" as AdminModuleKey })),
+  ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
   return (
     <>
@@ -89,7 +98,7 @@ export default function AdminOverview({
         />
         <AdminStat
           label="活动报名人次"
-          value={state.activitySignups.length}
+          value={signupCount}
           hint={`${activities.length} 场活动`}
           tone="rose"
         />
@@ -98,7 +107,7 @@ export default function AdminOverview({
       <div className="admin-two-col">
         <AdminPanel title="待办事项" desc="点击进入对应模块处理">
           <div className="admin-todo-list">
-            {todo.map(({ key, label, detail, count, Icon, tone }) => (
+            {todo.filter(item => canAccess(item.key)).map(({ key, label, detail, count, Icon, tone }) => (
               <button
                 key={key}
                 type="button"
@@ -123,7 +132,7 @@ export default function AdminOverview({
           </div>
         </AdminPanel>
 
-        <AdminPanel title="最新待审核" desc="按提交时间排列">
+        <AdminPanel title="最新待审核" desc="按提交日期倒序展示">
           {recent.length === 0 ? (
             <AdminEmpty text="当前没有待审核内容" />
           ) : (
@@ -148,7 +157,7 @@ export default function AdminOverview({
         </AdminPanel>
       </div>
 
-      <AdminPanel title="社区参与概览" desc="原型演示数据，非真实统计">
+      <AdminPanel title="社区参与概览" desc="来自当前社区运营数据">
         <div className="admin-metric-row">
           <div>
             <MessageCircle size={18} />
@@ -167,13 +176,13 @@ export default function AdminOverview({
           </div>
           <div>
             <Users size={18} />
-            <strong>{state.activitySignups.length}</strong>
+            <strong>{signupCount}</strong>
             <span>活动报名</span>
           </div>
           <div>
             <Coins size={18} />
             <strong>{state.balance}</strong>
-            <span>演示账户余额</span>
+            <span>居民积分余额合计</span>
           </div>
         </div>
       </AdminPanel>

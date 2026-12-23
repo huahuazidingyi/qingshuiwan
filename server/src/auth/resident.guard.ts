@@ -26,6 +26,7 @@ export class ResidentGuard implements CanActivate {
       id: session.resident.id,
       nickname: session.resident.nickname,
       avatarUrl: session.resident.avatarUrl,
+      phone: session.resident.phone,
       sessionId: session.id,
     };
     void this.prisma.residentSession.update({ where: { id: session.id }, data: { lastUsedAt: new Date() } }).catch(() => undefined);

@@ -7,6 +7,7 @@ import { assets } from "./assets";
  */
 
 export interface CommunityService {
+  active?: boolean;
   id: string;
   title: string;
   category: string;
@@ -24,6 +25,7 @@ export interface CommunityService {
 export type RewardCategory = "合作商家" | "公共活动" | "公共服务";
 
 export interface CommunityReward {
+  active?: boolean;
   id: string;
   title: string;
   category: RewardCategory;
@@ -54,8 +56,10 @@ export interface CommunityTopic {
 }
 
 export interface ServiceRecord {
+  id?: string;
+  residentName?: string;
   serviceId: CommunityService["id"];
-  status: "registered" | "completed";
+  status: "registered" | "completed" | "cancelled";
   date: string;
 }
 
@@ -64,7 +68,12 @@ export interface RewardOrder {
   rewardId: CommunityReward["id"];
   date: string;
   code: string;
-  status: "unused" | "used";
+  status: "unused" | "used" | "cancelled";
+  rewardTitle?: string;
+  rewardProvider?: string;
+  residentName?: string;
+  pointsSpent?: number;
+  orderNo?: string;
 }
 
 export interface CommunityVote {
@@ -90,6 +99,8 @@ export interface CommunityFeedback {
 }
 
 export interface CommunityTransaction {
+  residentName?: string;
+  balanceAfter?: number;
   id: string;
   title: string;
   date: string;
@@ -172,6 +183,7 @@ export interface BannerArticle {
 export type ModerationStatus = "待审核" | "已发布" | "已驳回" | "已下架";
 
 export interface PostComment {
+  date?: string;
   id: string;
   author: string;
   content: string;

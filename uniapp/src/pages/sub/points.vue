@@ -1,12 +1,26 @@
 <script setup lang="ts">
+import AuthLoginModal from '../../components/AuthLoginModal.vue'
+import { largeText } from '../../store/text-mode'
+import { onShow } from '@dcloudio/uni-app'
 import { ref, computed } from 'vue'
 import { useCommunity } from '../../store/community'
-import Icon from '../../components/Icon.vue'
+import { hasResidentToken } from '../../../api/http'
+import { promptLogin } from '../../store/auth-prompt'
 
 const TABS = ['全部', '获得积分', '使用积分'] as const
 type FilterTab = (typeof TABS)[number]
 
-const { state } = useCommunity()
+const { state, refreshCommunity } = useCommunity()
+onShow(() => {
+  if (!hasResidentToken()) {
+    void promptLogin({
+      reason: '登录后可查看您的社区积分和收支明细',
+      onSuccess: () => refreshCommunity(),
+    })
+    return
+  }
+  void refreshCommunity()
+})
 const filter = ref<FilterTab>('全部')
 
 const rows = computed<any[]>(() =>
@@ -22,7 +36,7 @@ const rows = computed<any[]>(() =>
 </script>
 
 <template>
-  <view class="page-pad points-page">
+  <view :class="{ 'qsw-large-text': largeText }" class="page-pad points-page">
     <view class="account-card">
       <text class="account-label">可用积分</text>
       <view class="account-balance">
@@ -62,7 +76,7 @@ const rows = computed<any[]>(() =>
       <view v-for="t in rows" :key="t.id" class="transaction-row">
         <view class="transaction-icon" :class="t.amount < 0 ? 'spend' : ''">
           <view :class="t.amount > 0 ? 'arrow-earn' : ''">
-            <Icon name="arrowUpRight" :size="20" />
+            <up-icon name="arrow-upward" :size="20" ></up-icon>
           </view>
         </view>
         <view class="transaction-info">
@@ -86,10 +100,11 @@ const rows = computed<any[]>(() =>
       </view>
     </view>
   </view>
+    <AuthLoginModal />
 </template>
 
 <style scoped>
-.points-page { padding: 28rpx 26rpx 60rpx; }
+.points-page { padding: 28rpx 28rpx 60rpx; }
 
 .account-card {
   background: #168773;
@@ -100,16 +115,16 @@ const rows = computed<any[]>(() =>
   position: relative;
   overflow: hidden;
 }
-.account-label { font-size: 30rpx; color: #c3e2d5; }
+.account-label { font-size: calc(30rpx * var(--qsw-text-scale, 1)); color: #c3e2d5; }
 .account-balance {
   display: block;
-  font-size: 112rpx;
+  font-size: calc(112rpx * var(--qsw-text-scale, 1));
   font-family: Arial, sans-serif;
   font-weight: 500;
   line-height: 1.2;
   padding: 32rpx 0 46rpx;
 }
-.account-unit { font-size: 28rpx; color: #b9dacb; margin-left: 14rpx; }
+.account-unit { font-size: calc(28rpx * var(--qsw-text-scale, 1)); color: #b9dacb; margin-left: 14rpx; }
 .account-stats {
   display: flex;
   align-items: center;
@@ -118,10 +133,10 @@ const rows = computed<any[]>(() =>
   border-top: 1rpx solid rgba(255, 255, 255, 0.15);
   padding-top: 36rpx;
 }
-.account-stat { font-size: 24rpx; color: #b5d9c8; text-align: center; }
+.account-stat { font-size: calc(24rpx * var(--qsw-text-scale, 1)); color: #b5d9c8; text-align: center; }
 .account-stat-value {
   display: block;
-  font-size: 42rpx;
+  font-size: calc(42rpx * var(--qsw-text-scale, 1));
   color: #e5f7ef;
   margin-top: 16rpx;
   font-family: Arial, sans-serif;
@@ -150,19 +165,19 @@ const rows = computed<any[]>(() =>
 .transaction-icon.spend { background: #eef1f8; color: #7c96b1; }
 .arrow-earn { display: inline-flex; transform: rotate(180deg); }
 .transaction-info { flex: 1; min-width: 0; }
-.transaction-title { font-size: 28rpx; color: #587260; font-weight: 500; }
-.transaction-date { font-size: 22rpx; color: #a2b1a5; margin-top: 12rpx; }
+.transaction-title { font-size: calc(28rpx * var(--qsw-text-scale, 1)); color: #587260; font-weight: 500; }
+.transaction-date { font-size: calc(22rpx * var(--qsw-text-scale, 1)); color: #a2b1a5; margin-top: 12rpx; }
 .transaction-amount {
   margin-left: auto;
   font-family: Arial, sans-serif;
-  font-size: 40rpx;
+  font-size: calc(40rpx * var(--qsw-text-scale, 1));
   font-weight: 500;
   color: #73867c;
   flex-shrink: 0;
 }
 .transaction-amount.earned { color: #58a47d; }
 
-.empty-state { padding: 50rpx 20rpx; font-size: 26rpx; }
+.empty-state { padding: 50rpx 20rpx; font-size: calc(26rpx * var(--qsw-text-scale, 1)); }
 
 .rules-card {
   background: #edf3ee;
@@ -170,6 +185,9 @@ const rows = computed<any[]>(() =>
   padding: 32rpx;
   margin: 46rpx 0 0;
 }
-.rules-title { font-size: 28rpx; font-weight: 600; color: #6c8b74; }
-.rules-text { font-size: 24rpx; line-height: 1.9; color: #95a697; margin-top: 18rpx; }
+.rules-title { font-size: calc(28rpx * var(--qsw-text-scale, 1)); font-weight: 600; color: #6c8b74; }
+.rules-text { font-size: calc(24rpx * var(--qsw-text-scale, 1)); line-height: 1.9; color: #95a697; margin-top: 18rpx; }
 </style>
+
+
+

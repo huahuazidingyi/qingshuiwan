@@ -16,6 +16,14 @@ type AwardInput = {
 export class PointsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private async assertEnabled(tx: Prisma.TransactionClient) {
+    const setting = await tx.setting.findUnique({ where: { key: 'system' }, select: { value: true } });
+    const value = setting?.value;
+    if (value && typeof value === 'object' && !Array.isArray(value) && value.pointsEnabled === '关闭') {
+      throw new BadRequestException({ code: 'POINTS_DISABLED', message: '积分功能已暂停，请稍后重试。' });
+    }
+  }
+
   async ensureAccount(tx: Prisma.TransactionClient, residentId: string) {
     return tx.pointAccount.upsert({
       where: { residentId },
@@ -28,6 +36,7 @@ export class PointsService {
     if (!Number.isInteger(input.amount) || input.amount <= 0) {
       throw new BadRequestException({ code: 'POINTS_INVALID', message: '奖励积分必须为正整数。' });
     }
+    await this.assertEnabled(tx);
     await this.ensureAccount(tx, input.residentId);
     const account = await tx.pointAccount.update({
       where: { residentId: input.residentId },
@@ -56,6 +65,7 @@ export class PointsService {
     if (!Number.isInteger(input.amount) || input.amount <= 0) {
       throw new BadRequestException({ code: 'POINTS_INVALID', message: '扣减积分必须为正整数。' });
     }
+    await this.assertEnabled(tx);
     await this.ensureAccount(tx, input.residentId);
     const result = await tx.pointAccount.updateMany({
       where: { residentId: input.residentId, balance: { gte: input.amount } },
@@ -98,6 +108,7 @@ export class PointsService {
     if (!Number.isInteger(input.amount) || input.amount === 0) {
       throw new BadRequestException({ code: 'POINTS_INVALID', message: '调整积分必须为非零整数。' });
     }
+    await this.assertEnabled(tx);
     await this.ensureAccount(tx, input.residentId);
     if (input.amount > 0) {
       const account = await tx.pointAccount.update({

@@ -1,49 +1,189 @@
 {
   "pages": [
-    { "path": "pages/home/home", "style": { "navigationBarTitleText": "清水湾社区", "navigationStyle": "custom" } },
-    { "path": "pages/care/care", "style": { "navigationBarTitleText": "乐龄服务", "navigationStyle": "custom" } },
-    { "path": "pages/neighborhood/neighborhood", "style": { "navigationBarTitleText": "邻里动态", "navigationStyle": "custom" } },
-    { "path": "pages/exchange/exchange", "style": { "navigationBarTitleText": "积分通兑", "navigationStyle": "custom" } },
-    { "path": "pages/profile/profile", "style": { "navigationBarTitleText": "我的", "navigationStyle": "custom" } }
+    {
+      "path": "pages/home/home",
+      "style": {
+        "navigationBarTitleText": "清水湾社区",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/care/care",
+      "style": {
+        "navigationBarTitleText": "乐龄服务",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/neighborhood/neighborhood",
+      "style": {
+        "navigationBarTitleText": "邻里动态",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/exchange/exchange",
+      "style": {
+        "navigationBarTitleText": "积分通兑",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/profile/profile",
+      "style": {
+        "navigationBarTitleText": "我的",
+        "navigationStyle": "custom"
+      }
+    }
   ],
   "subPackages": [
     {
       "root": "pages/sub",
       "pages": [
-        { "path": "banner-detail", "style": { "navigationBarTitleText": "社区资讯", "navigationStyle": "custom" } },
-        { "path": "volunteer", "style": { "navigationBarTitleText": "志愿服务", "navigationStyle": "custom" } },
-        { "path": "service-detail", "style": { "navigationBarTitleText": "服务详情", "navigationStyle": "custom" } },
-        { "path": "care-publish", "style": { "navigationBarTitleText": "发布服务需求", "navigationStyle": "custom" } },
-        { "path": "neighborhood-publish", "style": { "navigationBarTitleText": "发布动态", "navigationStyle": "custom" } },
-        { "path": "activities", "style": { "navigationBarTitleText": "社区活动", "navigationStyle": "custom" } },
-        { "path": "activity-detail", "style": { "navigationBarTitleText": "活动详情", "navigationStyle": "custom" } },
-        { "path": "points", "style": { "navigationBarTitleText": "我的积分", "navigationStyle": "custom" } },
-        { "path": "reward-detail", "style": { "navigationBarTitleText": "权益详情", "navigationStyle": "custom" } },
-        { "path": "order-detail", "style": { "navigationBarTitleText": "兑换凭证", "navigationStyle": "custom" } },
-        { "path": "feedback", "style": { "navigationBarTitleText": "意见反馈", "navigationStyle": "custom" } },
-        { "path": "feedback-submit", "style": { "navigationBarTitleText": "我要提意见", "navigationStyle": "custom" } },
-        { "path": "feedback-detail", "style": { "navigationBarTitleText": "反馈详情", "navigationStyle": "custom" } },
-        { "path": "profile-view", "style": { "navigationBarTitleText": "我的", "navigationStyle": "custom" } }
+        {
+          "path": "banner-detail",
+          "style": {
+            "navigationBarTitleText": "社区资讯"
+          }
+        },
+        {
+          "path": "volunteer",
+          "style": {
+            "navigationBarTitleText": "志愿服务"
+          }
+        },
+        {
+          "path": "service-detail",
+          "style": {
+            "navigationBarTitleText": "服务详情"
+          }
+        },
+        {
+          "path": "care-publish",
+          "style": {
+            "navigationBarTitleText": "发布服务需求"
+          }
+        },
+        {
+          "path": "neighborhood-publish",
+          "style": {
+            "navigationBarTitleText": "发布动态"
+          }
+        },
+        {
+          "path": "activities",
+          "style": {
+            "navigationBarTitleText": "社区活动"
+          }
+        },
+        {
+          "path": "activity-detail",
+          "style": {
+            "navigationBarTitleText": "活动详情"
+          }
+        },
+        {
+          "path": "points",
+          "style": {
+            "navigationBarTitleText": "我的积分"
+          }
+        },
+        {
+          "path": "reward-detail",
+          "style": {
+            "navigationBarTitleText": "权益详情"
+          }
+        },
+        {
+          "path": "order-detail",
+          "style": {
+            "navigationBarTitleText": "兑换凭证"
+          }
+        },
+        {
+          "path": "feedback",
+          "style": {
+            "navigationBarTitleText": "意见反馈"
+          }
+        },
+        {
+          "path": "feedback-submit",
+          "style": {
+            "navigationBarTitleText": "我要提意见"
+          }
+        },
+        {
+          "path": "feedback-detail",
+          "style": {
+            "navigationBarTitleText": "反馈详情"
+          }
+        },
+        {
+          "path": "profile-view",
+          "style": {
+            "navigationBarTitleText": "我的",
+            "navigationStyle": "custom"
+          }
+        },
+        {
+          "path": "profile-detail",
+          "style": {
+            "navigationBarTitleText": "个人资料"
+          }
+        }
       ]
     }
   ],
   "tabBar": {
-    "color": "#8a9a92",
+    "color": "#566b61",
     "selectedColor": "#1f7a56",
     "backgroundColor": "#ffffff",
     "borderStyle": "white",
     "list": [
-      { "pagePath": "pages/home/home", "text": "首页" },
-      { "pagePath": "pages/care/care", "text": "乐龄" },
-      { "pagePath": "pages/neighborhood/neighborhood", "text": "邻里" },
-      { "pagePath": "pages/exchange/exchange", "text": "通兑" },
-      { "pagePath": "pages/profile/profile", "text": "我的" }
+      {
+        "pagePath": "pages/home/home",
+        "text": "首页",
+        "iconPath": "static/tabbar/home.png",
+        "selectedIconPath": "static/tabbar/home-active.png"
+      },
+      {
+        "pagePath": "pages/care/care",
+        "text": "乐龄",
+        "iconPath": "static/tabbar/care.png",
+        "selectedIconPath": "static/tabbar/care-active.png"
+      },
+      {
+        "pagePath": "pages/neighborhood/neighborhood",
+        "text": "邻里",
+        "iconPath": "static/tabbar/neighborhood.png",
+        "selectedIconPath": "static/tabbar/neighborhood-active.png"
+      },
+      {
+        "pagePath": "pages/exchange/exchange",
+        "text": "通兑",
+        "iconPath": "static/tabbar/exchange.png",
+        "selectedIconPath": "static/tabbar/exchange-active.png"
+      },
+      {
+        "pagePath": "pages/profile/profile",
+        "text": "我的",
+        "iconPath": "static/tabbar/profile.png",
+        "selectedIconPath": "static/tabbar/profile-active.png"
+      }
     ]
   },
   "globalStyle": {
     "navigationBarTextStyle": "black",
-    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarBackgroundColor": "#f7faf9",
     "backgroundColor": "#f7faf9",
     "usingComponents": {}
+  },
+  "easycom": {
+    "autoscan": true,
+    "custom": {
+      "^u--(.*)": "uview-plus/components/u-$1/u-$1.vue",
+      "^up-(.*)": "uview-plus/components/u-$1/u-$1.vue",
+      "^u-([^-].*)": "uview-plus/components/u-$1/u-$1.vue"
+    }
   }
 }

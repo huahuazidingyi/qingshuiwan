@@ -1,5 +1,7 @@
-import { useCallback, useState } from "react";
-import { CommunityProvider, useCommunity } from "@/contexts/CommunityContext";
+import type { AdminPrincipal, AdminSnapshot } from "@/lib/admin-types";
+import { adminApi, getErrorMessage } from "@/lib/api";
+import { useCallback, useEffect, useState } from "react";
+import { AdminCommunityProvider, useAdminCommunity } from "@/contexts/CommunityContext";
 import AdminLogin from "./AdminLogin";
 import AdminShell, { type AdminModuleKey } from "./AdminShell";
 import AdminOverview from "./modules/Overview";
@@ -25,7 +27,14 @@ import {
 } from "./modules/SystemAdmin";
 import { BannerArticleAdmin } from "./modules/BannerArticleAdmin";
 
-const SESSION_KEY = "qswpoints.admin.session.v1";
+const MODULE_PERMISSIONS: Partial<Record<AdminModuleKey, readonly string[]>> = {
+  residents: ["resident:manage", "points:adjust"],
+  services: ["service:manage"], records: ["service:manage"], needs: ["need:review"],
+  content: ["content:review"], topics: ["feedback:manage"], activities: ["activity:manage"],
+  bannerArticle: ["banner:manage"], notices: ["banner:manage"], config: ["banner:manage"],
+  points: ["points:adjust"], rewards: ["order:manage"], orders: ["order:manage"],
+  admins: ["admin:manage"], logs: ["audit:read"], settings: ["system:manage"],
+};
 
 const MODULE_META: Record<AdminModuleKey, { title: string; subtitle: string }> = {
   overview: { title: "工作台", subtitle: "社区运营数据与待处理事项一览" },
@@ -45,41 +54,43 @@ const MODULE_META: Record<AdminModuleKey, { title: string; subtitle: string }> =
   logs: { title: "操作日志", subtitle: "后台关键操作记录与审计追踪" },
   config: { title: "首页配置", subtitle: "轮播图、金刚区与公告栏展示配置" },
   settings: { title: "系统参数", subtitle: "基础信息、审核策略与积分规则设置" },
-  help: { title: "使用帮助", subtitle: "后台模块说明与演示数据提示" },
+  help: { title: "使用帮助", subtitle: "后台模块和操作说明" },
 };
 
 function AdminConsole({
   operator,
   onLogout,
-  onReset,
 }: {
-  operator: string;
+  operator: AdminPrincipal;
   onLogout: () => void;
-  onReset: () => void;
 }) {
-  const { state } = useCommunity();
-  const [module, setModule] = useState<AdminModuleKey>("overview");
+  const { state } = useAdminCommunity();
+  const [requestedModule, setModule] = useState<AdminModuleKey>("overview");
 
   const pending: Partial<Record<AdminModuleKey, number>> = {
     needs: state.needs.filter(need => need.status === "待审核").length,
   };
 
-  const jump = useCallback((key: AdminModuleKey) => setModule(key), []);
+  const has = useCallback((permission: string) => operator.role.permissions.includes("*") || operator.role.permissions.includes(permission), [operator.role.permissions]);
+  const canAccess = useCallback((key: AdminModuleKey) => MODULE_PERMISSIONS[key]?.some(has) ?? true, [has]);
+  const module = canAccess(requestedModule) ? requestedModule : "overview";
+  const jump = useCallback((key: AdminModuleKey) => { if (canAccess(key)) setModule(key); }, [canAccess]);
   const meta = MODULE_META[module];
 
   return (
     <AdminShell
       current={module}
+      canAccess={canAccess}
       onChange={jump}
       onLogout={onLogout}
-      onReset={onReset}
-      operator={operator}
+      operator={operator.displayName}
+      roleName={operator.role.name}
       pending={pending}
       title={meta.title}
       subtitle={meta.subtitle}
     >
-      {module === "overview" && <AdminOverview onJump={jump} />}
-      {module === "residents" && <ResidentsAdmin />}
+      {module === "overview" && <AdminOverview onJump={jump} canAccess={canAccess} />}
+      {module === "residents" && <ResidentsAdmin canManage={has("resident:manage")} canAdjustPoints={has("points:adjust")} />}
       {module === "services" && <ServicesAdmin />}
       {module === "records" && <RecordsAdmin />}
       {module === "needs" && <NeedsAdmin />}
@@ -101,51 +112,43 @@ function AdminConsole({
 }
 
 function AdminGate() {
-  const { reset } = useCommunity();
-  const [operator, setOperator] = useState<string | null>(() => {
-    try {
-      return window.sessionStorage.getItem(SESSION_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const [operator, setOperator] = useState<AdminPrincipal | null>(null);
+  const [checking, setChecking] = useState(true);
 
-  const login = (name: string) => {
-    try {
-      window.sessionStorage.setItem(SESSION_KEY, name);
-    } catch {
-      /* sessionStorage 不可用时仍允许本次演示 */
-    }
-    setOperator(name);
+  useEffect(() => {
+    const expire = () => setOperator(null);
+    window.addEventListener("qsw:admin-unauthorized", expire);
+    void adminApi.me()
+      .then(({ admin }) => setOperator(admin))
+      .catch(() => setOperator(null))
+      .finally(() => setChecking(false));
+    return () => window.removeEventListener("qsw:admin-unauthorized", expire);
+  }, []);
+
+  const logout = async () => {
+    try { await adminApi.logout(); setOperator(null); }
+    catch (error) { window.alert(getErrorMessage(error)); }
   };
 
-  const logout = () => {
-    try {
-      window.sessionStorage.removeItem(SESSION_KEY);
-    } catch {
-      /* ignore */
-    }
-    setOperator(null);
-  };
-
-  if (!operator) return <AdminLogin onSuccess={login} />;
-
-  return (
-    <AdminConsole
-      operator={operator}
-      onLogout={logout}
-      onReset={() => {
-        reset();
-        window.alert("演示数据已恢复初始状态，居民端与后台同步生效。");
-      }}
-    />
-  );
+  if (checking) return <div className="admin-login"><div className="admin-login-card">正在验证后台会话…</div></div>;
+  if (!operator) return <AdminLogin onSuccess={setOperator} />;
+  return <ConnectedConsole operator={operator} onLogout={() => { void logout(); }} />;
 }
 
-export default function AdminApp() {
-  return (
-    <CommunityProvider>
-      <AdminGate />
-    </CommunityProvider>
-  );
+function ConnectedConsole(props: { operator: AdminPrincipal; onLogout: () => void }) {
+  const [snapshot, setSnapshot] = useState<AdminSnapshot | null>(null);
+  const [error, setError] = useState("");
+  const refresh = useCallback(async () => { setSnapshot(await adminApi.snapshot()); }, []);
+  const load = useCallback(() => {
+    setError("");
+    void refresh().catch(cause => setError(getErrorMessage(cause)));
+  }, [refresh]);
+  useEffect(load, [load]);
+  if (!snapshot) return <div className="admin-login"><div className="admin-login-card">
+    {error ? <><p>{error}</p><button onClick={load}>重试</button></> : "正在加载社区数据…"}
+    <button onClick={props.onLogout}>退出登录</button>
+  </div></div>;
+  return <AdminCommunityProvider state={snapshot} refresh={refresh}><AdminConsole {...props} /></AdminCommunityProvider>;
 }
+
+export default AdminGate;

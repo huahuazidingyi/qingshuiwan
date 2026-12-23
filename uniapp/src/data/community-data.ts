@@ -7,6 +7,7 @@ import { assets } from "./assets";
  */
 
 export interface CommunityService {
+  active?: boolean;
   id: string;
   title: string;
   category: string;
@@ -24,6 +25,7 @@ export interface CommunityService {
 export type RewardCategory = "合作商家" | "公共活动" | "公共服务";
 
 export interface CommunityReward {
+  active?: boolean;
   id: string;
   title: string;
   category: RewardCategory;
@@ -54,8 +56,9 @@ export interface CommunityTopic {
 }
 
 export interface ServiceRecord {
+  serviceTitle?: string;
   serviceId: CommunityService["id"];
-  status: "registered" | "completed";
+  status: "registered" | "completed" | "cancelled";
   date: string;
 }
 
@@ -64,7 +67,12 @@ export interface RewardOrder {
   rewardId: CommunityReward["id"];
   date: string;
   code: string;
-  status: "unused" | "used";
+  status: "unused" | "used" | "cancelled";
+  rewardTitle?: string;
+  rewardProvider?: string;
+  residentName?: string;
+  pointsSpent?: number;
+  orderNo?: string;
 }
 
 export interface CommunityVote {
@@ -82,6 +90,7 @@ export interface CommunityFeedback {
   title: string;
   content: string;
   author: string;
+  residentId?: string;
   contact?: string;
   anonymous: boolean;
   status: FeedbackStatus;
@@ -118,7 +127,21 @@ export interface InteractionProgress {
   rewardedCommentTiers: number;
 }
 
+export interface CommunityNotice {
+  id: string;
+  title: string;
+  content: string;
+  type: string;
+  date: string;
+}
+
 export interface CommunityState {
+  pointsEnabled?: boolean;
+  resident?: { id: string; nickname: string; avatarUrl: string | null; phone?: string | null };
+  notices?: CommunityNotice[];
+  hiddenHomeEntries?: string[];
+  residentId?: string;
+  activitySignupRecords?: Array<{ id: string; activityId: string; residentId: string; residentName: string; residentPhone: string; note: string; date: string }>;
   balance: number;
   totalEarned: number;
   totalSpent: number;
@@ -181,6 +204,7 @@ export interface PostComment {
 export interface CommunityPost {
   id: string;
   author: string;
+  authorId?: string;
   content: string;
   image?: string;
   likes: number;
@@ -206,7 +230,9 @@ export interface ServiceNeed {
   expectTime: string;
   points: number;
   requester: string;
+  requesterId?: string;
   responder?: string;
+  responderId?: string;
   status: NeedStatus;
   date: string;
   /** 标记完成时上传的完成图片（可选）。 */

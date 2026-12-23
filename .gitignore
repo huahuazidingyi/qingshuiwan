@@ -10,3 +10,4 @@ coverage/
 uniapp/dist/
 admin/dist/
 server/prisma/*.db
+server/.env

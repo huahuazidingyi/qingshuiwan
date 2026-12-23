@@ -1,12 +1,26 @@
 <script setup lang="ts">
+import AuthLoginModal from '../../components/AuthLoginModal.vue'
+import { largeText } from '../../store/text-mode'
+import { onShow } from '@dcloudio/uni-app'
 import { ref, computed } from 'vue'
 import { useCommunity } from '../../store/community'
-import Icon from '../../components/Icon.vue'
+import { hasResidentToken } from '../../../api/http'
+import { promptLogin } from '../../store/auth-prompt'
 
 const STATUS_TABS = ['全部', '待处理', '处理中', '已回复'] as const
 type StatusTab = (typeof STATUS_TABS)[number]
 
-const { state } = useCommunity()
+const { state, refreshCommunity } = useCommunity()
+onShow(() => {
+  if (!hasResidentToken()) {
+    void promptLogin({
+      reason: '登录后可查看您提交的意见和社区回复',
+      onSuccess: () => refreshCommunity(),
+    })
+    return
+  }
+  void refreshCommunity()
+})
 const tab = ref<StatusTab>('全部')
 
 const list = computed<any[]>(() =>
@@ -28,7 +42,7 @@ function goSubmit() {
 </script>
 
 <template>
-  <view class="page-pad feedback-page">
+  <view :class="{ 'qsw-large-text': largeText }" class="page-pad feedback-page">
     <view class="feedback-banner">
       <text class="eyebrow">您的声音 · 社区来回应</text>
       <view class="feedback-banner-title">
@@ -36,7 +50,7 @@ function goSubmit() {
         <view>有话好好说，我们认真听。</view>
       </view>
       <view class="feedback-banner-icon">
-        <Icon name="mailbox" :size="62" />
+        <up-icon name="email" :size="62" ></up-icon>
       </view>
       <view class="feedback-banner-text">写下的每条意见都会被登记，社区将逐条回复处理结果。</view>
     </view>
@@ -66,40 +80,41 @@ function goSubmit() {
       <view class="feedback-card-title">{{ item.title }}</view>
       <view class="feedback-card-content">{{ item.content }}</view>
       <view v-if="item.reply" class="feedback-reply-preview">
-        <Icon name="comment" :size="13" />
+        <up-icon name="chat" :size="13" ></up-icon>
         <text class="reply-preview-text">社区已回复：{{ item.reply }}</text>
       </view>
       <view class="feedback-card-footer">
         <view class="foot-item">
-          <Icon name="user" :size="13" />
+          <up-icon name="account" :size="13" ></up-icon>
           <text>{{ item.anonymous ? '匿名居民' : item.author }}</text>
         </view>
         <view class="foot-item">
-          <Icon name="clock" :size="13" />
+          <up-icon name="clock" :size="13" ></up-icon>
           <text>{{ item.date }}</text>
         </view>
         <view class="foot-strong">
           <text>查看详情</text>
-          <Icon name="chevron" :size="13" />
+          <up-icon name="arrow-right" :size="13" ></up-icon>
         </view>
       </view>
     </view>
 
     <view v-if="!list.length" class="empty-state">
-      <view class="ic"><Icon name="mailbox" :size="46" /></view>
+      <view class="ic"><up-icon name="email" :size="46" ></up-icon></view>
       <view class="h3">这里还没有意见</view>
       <view class="muted">点击下方按钮，把您的想法投进意见箱。</view>
     </view>
 
     <view class="feedback-fab" @click="goSubmit">
-      <Icon name="plus" :size="20" />
+      <up-icon name="plus" :size="20" ></up-icon>
       <text>我要提意见</text>
     </view>
   </view>
+    <AuthLoginModal />
 </template>
 
 <style scoped>
-.feedback-page { padding: 28rpx 26rpx 200rpx; position: relative; }
+.feedback-page { padding: 28rpx 28rpx 200rpx; position: relative; }
 
 .feedback-banner {
   position: relative;
@@ -108,10 +123,10 @@ function goSubmit() {
   padding: 44rpx;
   overflow: hidden;
 }
-.feedback-banner .eyebrow { color: #6f9a7c; font-size: 24rpx; letter-spacing: 2rpx; }
+.feedback-banner .eyebrow { color: #6f9a7c; font-size: calc(24rpx * var(--qsw-text-scale, 1)); letter-spacing: 2rpx; }
 .feedback-banner-title {
   color: #3c6b4c;
-  font-size: 50rpx;
+  font-size: calc(50rpx * var(--qsw-text-scale, 1));
   line-height: 1.65;
   letter-spacing: 2rpx;
   margin-top: 18rpx;
@@ -127,7 +142,7 @@ function goSubmit() {
   opacity: 0.8;
 }
 .feedback-banner-text {
-  font-size: 28rpx;
+  font-size: calc(28rpx * var(--qsw-text-scale, 1));
   color: #6f9a7c;
   line-height: 1.7;
   margin-top: 28rpx;
@@ -152,14 +167,14 @@ function goSubmit() {
   gap: 16rpx;
 }
 .feedback-card-title {
-  font-size: 38rpx;
+  font-size: calc(38rpx * var(--qsw-text-scale, 1));
   line-height: 1.6;
   margin: 24rpx 0 16rpx;
   font-weight: 600;
   color: #3e5c48;
 }
 .feedback-card-content {
-  font-size: 28rpx;
+  font-size: calc(28rpx * var(--qsw-text-scale, 1));
   line-height: 1.8;
   color: #8a9b8e;
   display: -webkit-box;
@@ -176,7 +191,7 @@ function goSubmit() {
   background: #eef6ef;
   border-radius: 16rpx;
   color: #5d8a69;
-  font-size: 26rpx;
+  font-size: calc(26rpx * var(--qsw-text-scale, 1));
   line-height: 1.6;
 }
 .reply-preview-text { flex: 1; }
@@ -187,7 +202,7 @@ function goSubmit() {
   padding-top: 26rpx;
   margin-top: 26rpx;
   border-top: 1rpx solid #edf2ee;
-  font-size: 26rpx;
+  font-size: calc(26rpx * var(--qsw-text-scale, 1));
   color: #a0b1a4;
 }
 .foot-item { display: flex; align-items: center; gap: 8rpx; white-space: nowrap; }
@@ -196,7 +211,7 @@ function goSubmit() {
   display: flex;
   align-items: center;
   gap: 8rpx;
-  font-size: 28rpx;
+  font-size: calc(28rpx * var(--qsw-text-scale, 1));
   font-weight: 500;
   color: #5f9b76;
   white-space: nowrap;
@@ -215,9 +230,11 @@ function goSubmit() {
   border-radius: 60rpx;
   background: #168773;
   color: #fff;
-  font-size: 38rpx;
+  font-size: calc(38rpx * var(--qsw-text-scale, 1));
   font-weight: 600;
   box-shadow: 0 16rpx 44rpx rgba(22, 135, 115, 0.25);
   z-index: 20;
 }
 </style>
+
+

@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import AuthLoginModal from '../../components/AuthLoginModal.vue'
+import { largeText } from '../../store/text-mode'
 import { ref, computed } from 'vue'
 import { useCommunity } from '../../store/community'
-import Icon from '../../components/Icon.vue'
 
 const { publishPost } = useCommunity()
 const content = ref('')
@@ -23,9 +24,10 @@ function chooseImage() {
   })
 }
 
-function submit() {
+async function submit() {
   if (!canSubmit.value) return
-  const result = publishPost(content.value, uploadedImage.value)
+  const result = await publishPost(content.value, uploadedImage.value)
+  if (result.needLogin) return
   if (result.ok) {
     error.value = null
     done.value = true
@@ -46,11 +48,11 @@ function goNeighborhood() {
 </script>
 
 <template>
-  <view class="community-page publish-page">
+  <view :class="{ 'qsw-large-text': largeText }" class="community-page publish-page">
     <template v-if="done">
       <view class="publish-done">
         <view class="done-icon">
-          <Icon name="check" :size="28" />
+          <up-icon name="checkmark" :size="28" ></up-icon>
         </view>
         <view class="done-title">动态已发布</view>
         <view class="done-text">
@@ -68,7 +70,7 @@ function goNeighborhood() {
       <view class="publish-form">
         <view class="compose-head">
           <view class="compose-avatar">
-            <Icon name="plus" :size="17" />
+            <up-icon name="edit-pen" :size="17" ></up-icon>
           </view>
           <textarea
             class="compose-input compose-input-lg"
@@ -84,7 +86,7 @@ function goNeighborhood() {
           <view class="compose-thumb compose-thumb-lg" @click="chooseImage">
             <image v-if="uploadedImage" class="compose-thumb-img" :src="uploadedImage" mode="aspectFill" />
             <view v-else class="compose-thumb-empty">
-              <Icon name="camera" :size="17" />
+              <up-icon name="photo" :size="17" ></up-icon>
               <text>上传图片</text>
             </view>
           </view>
@@ -92,7 +94,7 @@ function goNeighborhood() {
         <view class="compose-hint">发布动态需上传一张配图</view>
 
         <view v-if="error" class="error-message">
-          <Icon name="close" :size="16" />
+          <up-icon name="close" :size="16" ></up-icon>
           <text class="error-text">{{ error }}</text>
         </view>
 
@@ -108,10 +110,11 @@ function goNeighborhood() {
       </view>
     </template>
   </view>
+    <AuthLoginModal />
 </template>
 
 <style scoped>
-.publish-page { padding: 28rpx 24rpx 100rpx; }
+.publish-page { padding: 28rpx 28rpx 100rpx; }
 
 .publish-form {
   background: #fff;
@@ -143,7 +146,7 @@ function goNeighborhood() {
   background: #f6f9f7;
   border-radius: 20rpx;
   padding: 24rpx 28rpx;
-  font-size: 29rpx;
+  font-size: calc(29rpx * var(--qsw-text-scale, 1));
   line-height: 1.85;
   color: #253c39;
   min-height: 264rpx;
@@ -154,13 +157,13 @@ function goNeighborhood() {
 .counter-row {
   display: flex;
   justify-content: flex-end;
-  font-size: 24rpx;
+  font-size: calc(24rpx * var(--qsw-text-scale, 1));
   color: #9aada2;
   margin-top: 16rpx;
 }
 
 .compose-image-title {
-  font-size: 26rpx;
+  font-size: calc(26rpx * var(--qsw-text-scale, 1));
   font-weight: 600;
   color: #7d9089;
   margin: 32rpx 0 16rpx;
@@ -181,7 +184,7 @@ function goNeighborhood() {
   align-items: center;
   justify-content: center;
   color: #90a199;
-  font-size: 22rpx;
+  font-size: calc(22rpx * var(--qsw-text-scale, 1));
   box-sizing: border-box;
 }
 .compose-thumb-img {
@@ -200,7 +203,7 @@ function goNeighborhood() {
   display: flex;
   align-items: center;
   gap: 10rpx;
-  font-size: 24rpx;
+  font-size: calc(24rpx * var(--qsw-text-scale, 1));
   color: #93a49b;
   margin-top: 16rpx;
 }
@@ -213,7 +216,7 @@ function goNeighborhood() {
   color: #b9524a;
   border-radius: 18rpx;
   padding: 22rpx 26rpx;
-  font-size: 28rpx;
+  font-size: calc(28rpx * var(--qsw-text-scale, 1));
   margin-top: 28rpx;
 }
 .error-text { flex: 1; line-height: 1.6; }
@@ -233,7 +236,7 @@ function goNeighborhood() {
   width: 100%;
   padding: 16rpx 0;
   color: #8c9e93;
-  font-size: 26rpx;
+  font-size: calc(26rpx * var(--qsw-text-scale, 1));
 }
 
 .publish-done {
@@ -254,7 +257,7 @@ function goNeighborhood() {
   justify-content: center;
   margin: 0 auto 28rpx;
 }
-.done-title { font-size: 36rpx; font-weight: 650; color: #253c39; margin-bottom: 16rpx; }
-.done-text { font-size: 27rpx; line-height: 1.8; color: #83958b; margin-bottom: 36rpx; }
+.done-title { font-size: calc(36rpx * var(--qsw-text-scale, 1)); font-weight: 650; color: #253c39; margin-bottom: 16rpx; }
+.done-text { font-size: calc(27rpx * var(--qsw-text-scale, 1)); line-height: 1.8; color: #83958b; margin-bottom: 36rpx; }
 .done-actions { display: flex; flex-direction: column; gap: 18rpx; }
 </style>

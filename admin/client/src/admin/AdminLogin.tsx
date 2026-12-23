@@ -1,26 +1,30 @@
+import type { AdminPrincipal } from "@/lib/admin-types";
 import { useState } from "react";
+import { adminApi, getErrorMessage } from "@/lib/api";
 import { ArrowRight, LockKeyhole, ShieldCheck, UserRound } from "lucide-react";
-
-const DEMO_ACCOUNT = "admin";
-const DEMO_PASSWORD = "123456";
 
 export default function AdminLogin({
   onSuccess,
 }: {
-  onSuccess: (name: string) => void;
+  onSuccess: (admin: AdminPrincipal) => void;
 }) {
   const [account, setAccount] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
 
-  const submit = (event: React.FormEvent) => {
+  const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (account.trim() !== DEMO_ACCOUNT || password !== DEMO_PASSWORD) {
-      setError("账号或密码不正确，请使用下方演示账号登录。");
-      return;
-    }
+    setPending(true);
     setError("");
-    onSuccess("陈晓岚");
+    try {
+      const result = await adminApi.login(account.trim(), password);
+      onSuccess(result.admin);
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
@@ -68,16 +72,14 @@ export default function AdminLogin({
 
         {error && <p className="admin-login-error">{error}</p>}
 
-        <button type="submit" className="admin-login-button">
+        <button type="submit" className="admin-login-button" disabled={pending}>
           登录后台
           <ArrowRight size={16} />
         </button>
 
         <div className="admin-login-hint">
           <ShieldCheck size={15} />
-          <span>
-            演示账号 <b>{DEMO_ACCOUNT}</b> · 密码 <b>{DEMO_PASSWORD}</b>
-          </span>
+          <span>请使用社区分配的管理员账号和密码。</span>
         </div>
 
         <a className="admin-login-back" href="/">

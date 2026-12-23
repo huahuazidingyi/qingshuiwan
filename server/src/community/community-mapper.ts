@@ -1,4 +1,4 @@
-import {
+﻿import {
   ActivityStatus,
   ActivityType,
   EnrollmentStatus,
@@ -30,6 +30,7 @@ export const activityTypeLabel: Record<ActivityType, string> = {
 export function mapService(row: AnyRecord) {
   return {
     id: row.id,
+    active: row.active,
     title: row.title,
     category: row.category,
     description: row.description,
@@ -49,6 +50,7 @@ export function mapService(row: AnyRecord) {
 export function mapReward(row: AnyRecord) {
   return {
     id: row.id,
+    active: row.active,
     title: row.title,
     category: row.category,
     provider: row.provider,
@@ -106,6 +108,7 @@ export function mapActivity(row: AnyRecord) {
 export function mapPost(row: AnyRecord) {
   return {
     id: row.id,
+    authorId: row.authorId ?? undefined,
     author: row.authorName,
     content: row.content,
     image: row.image ?? undefined,
@@ -114,6 +117,7 @@ export function mapPost(row: AnyRecord) {
     status: moderationLabel[row.status as ModerationStatus],
     comments: (row.comments ?? []).map((comment: AnyRecord) => ({
       id: comment.id,
+      authorId: comment.authorId ?? undefined,
       postId: comment.postId,
       author: comment.authorName,
       content: comment.content,
@@ -132,14 +136,14 @@ export function mapNeed(row: AnyRecord) {
     description: row.description,
     expectTime: row.expectTime,
     points: row.points,
+    requesterId: row.requesterId ?? undefined,
+    responderId: row.responderId ?? undefined,
     requester: row.requesterName,
     responder: row.responderName ?? undefined,
     status: needStatusLabel[row.status as NeedStatus],
     date: row.date,
     completionImage: row.completionImage ?? undefined,
     completionNote: row.completionNote ?? undefined,
-    requesterId: row.requesterId ?? undefined,
-    responderId: row.responderId ?? undefined,
     createdAt: row.createdAt?.toISOString?.() ?? row.createdAt,
   };
 }
@@ -162,6 +166,7 @@ export function mapFeedback(row: AnyRecord, viewerId?: string) {
   const hideIdentity = row.anonymous && row.residentId !== viewerId;
   return {
     id: row.id,
+    residentId: hideIdentity ? undefined : row.residentId ?? undefined,
     category: row.category,
     title: row.title,
     content: row.content,
@@ -171,7 +176,6 @@ export function mapFeedback(row: AnyRecord, viewerId?: string) {
     status: feedbackStatusLabel[row.status as FeedbackStatus],
     reply: row.reply ?? undefined,
     date: row.date,
-    residentId: row.residentId ?? undefined,
     createdAt: row.createdAt?.toISOString?.() ?? row.createdAt,
   };
 }
@@ -181,10 +185,11 @@ export function mapOrder(row: AnyRecord) {
     id: row.id,
     rewardId: row.rewardId,
     rewardTitle: row.reward?.title,
+    rewardProvider: row.reward?.provider,
     residentName: row.resident?.nickname,
     date: row.date,
     code: row.code,
-    status: row.status === RewardOrderStatus.USED ? 'used' : 'unused',
+    status: row.status === RewardOrderStatus.USED ? 'used' : row.status === RewardOrderStatus.CANCELLED ? 'cancelled' : 'unused',
     orderNo: row.orderNo,
     pointsSpent: row.pointsSpent,
     redeemedAt: row.redeemedAt?.toISOString?.() ?? row.redeemedAt,
@@ -235,8 +240,11 @@ export function mapServiceRecord(row: AnyRecord) {
     serviceId: row.serviceId,
     serviceTitle: row.service?.title,
     residentName: row.resident?.nickname,
-    status: row.status === EnrollmentStatus.COMPLETED ? 'completed' : 'registered',
+    status: row.status === EnrollmentStatus.COMPLETED ? 'completed' : row.status === EnrollmentStatus.CANCELLED ? 'cancelled' : 'registered',
     date: row.date,
     pointsAwarded: row.pointsAwarded,
   };
 }
+
+
+

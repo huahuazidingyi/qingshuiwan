@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import AuthLoginModal from '../../components/AuthLoginModal.vue'
+import { largeText } from '../../store/text-mode'
 import { ref, computed } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { useCommunity } from '../../store/community'
-import Icon from '../../components/Icon.vue'
+import { hasResidentToken } from '../../../api/http'
+import { promptLogin } from '../../store/auth-prompt'
 
-const { state } = useCommunity()
+const { state, refreshCommunity } = useCommunity()
 const feedbackId = ref('')
 
 onLoad((option: any) => {
@@ -14,6 +17,17 @@ onLoad((option: any) => {
   } catch {
     feedbackId.value = raw
   }
+})
+
+onShow(() => {
+  if (!hasResidentToken()) {
+    void promptLogin({
+      reason: '登录后可查看该条意见的办理进度和社区回复',
+      onSuccess: () => refreshCommunity(),
+    })
+    return
+  }
+  void refreshCommunity()
 })
 
 const item = computed<any>(() => state.feedbacks.find((f: any) => f.id === feedbackId.value))
@@ -36,7 +50,7 @@ function backToInbox() {
 </script>
 
 <template>
-  <view class="page-pad feedback-detail">
+  <view :class="{ 'qsw-large-text': largeText }" class="page-pad feedback-detail">
     <template v-if="!item">
       <view class="empty-state">
         <view class="h3">未找到该意见</view>
@@ -53,10 +67,10 @@ function backToInbox() {
         </view>
         <view class="feedback-detail-title">{{ item.title }}</view>
         <view class="meta feedback-meta">
-          <Icon name="user" :size="14" />
+          <up-icon name="account" :size="14" ></up-icon>
           <text>{{ item.anonymous ? '匿名居民' : item.author }}</text>
           <text class="meta-dot">·</text>
-          <Icon name="clock" :size="14" />
+          <up-icon name="clock" :size="14" ></up-icon>
           <text>{{ item.date }}</text>
         </view>
       </view>
@@ -69,7 +83,7 @@ function backToInbox() {
 
       <view class="card detail-section feedback-reply-card">
         <view class="detail-section-title reply-title">
-          <Icon name="comment" :size="16" />
+          <up-icon name="chat" :size="16" ></up-icon>
           <text>社区回复</text>
         </view>
         <view v-if="item.reply" class="body-copy">{{ item.reply }}</view>
@@ -89,6 +103,7 @@ function backToInbox() {
       </view>
     </template>
   </view>
+    <AuthLoginModal />
 </template>
 
 <style scoped>
@@ -97,24 +112,24 @@ function backToInbox() {
 .feedback-detail-head { margin-bottom: 8rpx; }
 .topic-tags { display: flex; gap: 14rpx; align-items: center; flex-wrap: wrap; }
 .feedback-detail-title {
-  font-size: 48rpx;
+  font-size: calc(48rpx * var(--qsw-text-scale, 1));
   font-weight: 700;
   line-height: 1.6;
   color: #2c423d;
   margin: 26rpx 0;
 }
-.feedback-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10rpx; color: #81918d; font-size: 24rpx; }
+.feedback-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10rpx; color: #81918d; font-size: calc(24rpx * var(--qsw-text-scale, 1)); }
 .meta-dot { color: #b3c0b9; }
 
 .detail-section { margin: 34rpx 0; }
 .detail-section-title {
-  font-size: 34rpx;
+  font-size: calc(34rpx * var(--qsw-text-scale, 1));
   font-weight: 600;
   color: #253c39;
   margin-bottom: 26rpx;
 }
 .reply-title { display: flex; align-items: center; gap: 12rpx; color: #3e6a4d; }
-.contact-line { margin-top: 12rpx; color: #81918d; font-size: 25rpx; }
+.contact-line { margin-top: 12rpx; color: #81918d; font-size: calc(25rpx * var(--qsw-text-scale, 1)); }
 .reply-placeholder { color: #95a79b; }
 
 .feedback-status-line {
@@ -122,7 +137,7 @@ function backToInbox() {
   align-items: center;
   gap: 12rpx;
   margin-top: 36rpx;
-  font-size: 28rpx;
+  font-size: calc(28rpx * var(--qsw-text-scale, 1));
   color: #8fa293;
 }
 .feedback-status-line .dot {
@@ -138,3 +153,5 @@ function backToInbox() {
 
 .empty-action { margin-top: 24rpx; padding: 18rpx 40rpx; }
 </style>
+
+

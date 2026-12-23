@@ -9,6 +9,6 @@ import { AuditService } from '../common/audit.service.js';
 @Module({
   controllers: [AdminAuthController, ResidentAuthController],
   providers: [AuthService, AdminGuard, ResidentGuard, AuditService],
-  exports: [AuthService, AdminGuard, ResidentGuard],
+  exports: [AuthService, AdminGuard, ResidentGuard, AuditService],
 })
 export class AuthModule {}

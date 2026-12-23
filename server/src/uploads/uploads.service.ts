@@ -1,9 +1,8 @@
-﻿import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { DeleteObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { UploadOwnerType } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { extname } from 'node:path';
 import { PrismaService } from '../common/prisma.service.js';
 
 const ALLOWED_MIME_TYPES = new Map([
@@ -23,12 +22,17 @@ export class UploadsService {
   private readonly client: S3Client;
   private readonly bucket: string;
   private readonly publicBaseUrl: string;
+  private readonly storageConfigured: boolean;
 
   constructor(private readonly prisma: PrismaService) {
     const endpoint = process.env.S3_ENDPOINT || undefined;
     this.bucket = process.env.S3_BUCKET || 'qsw-uploads';
-    this.publicBaseUrl = (process.env.S3_PUBLIC_URL || '').replace(/\/$/, '');
+    this.publicBaseUrl = (process.env.S3_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+    const publicUrl = URL.canParse(this.publicBaseUrl) ? new URL(this.publicBaseUrl) : null;
+    this.storageConfigured = Boolean(publicUrl && ['http:', 'https:'].includes(publicUrl.protocol) && !publicUrl.username && !publicUrl.password && !publicUrl.search && !publicUrl.hash && process.env.S3_ACCESS_KEY && process.env.S3_SECRET_KEY);
     this.client = new S3Client({
+      // The client supplies the bytes later; do not checksum an empty presign body.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
       region: process.env.S3_REGION || 'us-east-1',
       ...(endpoint ? { endpoint, forcePathStyle: true } : {}),
       credentials: {
@@ -42,17 +46,29 @@ export class UploadsService {
     const body = input && typeof input === 'object' ? input as Record<string, unknown> : {};
     const mimeType = String(body.mimeType ?? '').toLowerCase();
     const size = Number(body.size ?? 0);
-    const fileName = String(body.fileName ?? 'file');
-    if (!ALLOWED_MIME_TYPES.has(mimeType)) {
+    const safeExtension = ALLOWED_MIME_TYPES.get(mimeType);
+    if (!safeExtension) {
       throw new BadRequestException({ code: 'UPLOAD_TYPE_NOT_ALLOWED', message: '仅支持 JPG、PNG、WebP、GIF 图片或 PDF 文件。' });
     }
-    if (!Number.isFinite(size) || size <= 0 || size > MAX_UPLOAD_BYTES) {
+    if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_UPLOAD_BYTES) {
       throw new BadRequestException({ code: 'UPLOAD_SIZE_INVALID', message: '文件大小不能超过 10MB。' });
     }
-    const safeExtension = ALLOWED_MIME_TYPES.get(mimeType) ?? (extname(fileName).toLowerCase() || '.bin');
+    if (!this.storageConfigured) {
+      throw new ServiceUnavailableException({ code: 'UPLOAD_STORAGE_NOT_CONFIGURED', message: '图片存储尚未配置，请联系管理员。' });
+    }
     const prefix = owner.type === UploadOwnerType.ADMIN ? 'admin' : 'resident';
     const objectKey = `${prefix}/${owner.id}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}${safeExtension}`;
     const publicUrl = `${this.publicBaseUrl}/${objectKey}`;
+    const uploadUrl = await getSignedUrl(
+      this.client,
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: objectKey,
+        ContentType: mimeType,
+        ContentLength: size,
+      }),
+      { expiresIn: URL_EXPIRES_IN },
+    );
     const upload = await this.prisma.upload.create({
       data: {
         objectKey,
@@ -64,16 +80,6 @@ export class UploadsService {
         residentId: owner.residentId,
       },
     });
-    const uploadUrl = await getSignedUrl(
-      this.client,
-      new PutObjectCommand({
-        Bucket: this.bucket,
-        Key: objectKey,
-        ContentType: mimeType,
-        ContentLength: size,
-      }),
-      { expiresIn: URL_EXPIRES_IN },
-    );
     return { uploadId: upload.id, uploadUrl, publicUrl, expiresIn: URL_EXPIRES_IN };
   }
 
@@ -89,6 +95,9 @@ export class UploadsService {
         await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: upload.objectKey }));
         await this.prisma.upload.delete({ where: { id: upload.id } });
         throw new BadRequestException({ code: 'UPLOAD_SIZE_INVALID', message: '上传文件超过大小限制。' });
+      }
+      if (head.ContentLength !== upload.size || head.ContentType?.toLowerCase() !== upload.mimeType) {
+        throw new BadRequestException({ code: 'UPLOAD_METADATA_MISMATCH', message: '上传文件与申报的大小或类型不一致，请重新选择。' });
       }
     } catch (error) {
       if (error instanceof BadRequestException) throw error;

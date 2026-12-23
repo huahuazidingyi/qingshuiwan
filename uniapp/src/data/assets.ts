@@ -19,3 +19,15 @@ export const assets = {
   vegetable: "/static/img/community/vegetable.webp",
   reading: "/static/img/community/reading.webp",
 }
+
+/** Resolve the seed catalog's portable image paths to bundled assets. */
+export function resolveCatalogAssets<T>(value: T): T {
+  if (typeof value === 'string') {
+    const match = /^\/images\/([a-z]+)\.webp$/.exec(value);
+    if (match && Object.prototype.hasOwnProperty.call(assets, match[1])) return assets[match[1] as keyof typeof assets] as T;
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(resolveCatalogAssets) as T;
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveCatalogAssets(item)])) as T;
+  return value;
+}

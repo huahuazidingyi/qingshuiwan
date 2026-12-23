@@ -1,6 +1,7 @@
+import { getErrorMessage, uploadAdminImage } from "@/lib/api";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
-import { useCommunity, type BannerArticle } from "@/contexts/CommunityContext";
+import { useAdminCommunity, type BannerArticle } from "@/contexts/CommunityContext";
 import {
   AdminButton,
   AdminCard,
@@ -45,8 +46,9 @@ function toForm(article: BannerArticle): EditorForm {
  */
 export function BannerArticleManager() {
   const { bannerArticles, saveBannerArticle, removeBannerArticle, reorderBannerArticles } =
-    useCommunity();
+    useAdminCommunity();
   const [open, setOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [editing, setEditing] = useState<BannerArticle | null>(null);
   const [form, setForm] = useState<EditorForm>(emptyForm);
   const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null);
@@ -54,15 +56,13 @@ export function BannerArticleManager() {
   const set = <K extends keyof EditorForm>(key: K, value: EditorForm[K]) =>
     setForm(prev => ({ ...prev, [key]: value }));
 
-  const readCover = (file?: File) => {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setFlash({ ok: false, text: "请选择图片文件。" });
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => set("cover", String(reader.result || ""));
-    reader.readAsDataURL(file);
+  const readCover = async (file?: File) => {
+    if (!file || uploading) return;
+    setUploading(true);
+    setFlash(null);
+    try { set("cover", await uploadAdminImage(file)); }
+    catch (error) { setFlash({ ok: false, text: getErrorMessage(error) }); }
+    finally { setUploading(false); }
   };
 
   const openCreate = () => {
@@ -77,7 +77,7 @@ export function BannerArticleManager() {
     setOpen(true);
   };
 
-  const save = () => {
+  const save = async () => {
     if (!form.title.trim()) {
       setFlash({ ok: false, text: "请填写文章标题。" });
       return;
@@ -90,7 +90,7 @@ export function BannerArticleManager() {
       content: form.content,
       ...(editing ? { id: editing.id } : {}),
     };
-    const result = saveBannerArticle(payload);
+    const result = await saveBannerArticle(payload);
     setFlash({ ok: result.ok, text: result.message });
     if (result.ok) {
       setOpen(false);
@@ -99,13 +99,13 @@ export function BannerArticleManager() {
     }
   };
 
-  const move = (index: number, dir: -1 | 1) => {
+  const move = async (index: number, dir: -1 | 1) => {
     const target = index + dir;
     if (target < 0 || target >= bannerArticles.length) return;
     const ids = bannerArticles.map(item => item.id);
     const [moved] = ids.splice(index, 1);
     ids.splice(target, 0, moved);
-    const result = reorderBannerArticles(ids);
+    const result = await reorderBannerArticles(ids);
     setFlash({ ok: result.ok, text: result.message });
   };
 
@@ -181,8 +181,8 @@ export function BannerArticleManager() {
                   <LinkButton
                     label="删除"
                     tone="danger"
-                    onClick={() => {
-                      const result = removeBannerArticle(r.id);
+                    onClick={async () => {
+                      const result = await removeBannerArticle(r.id);
                       setFlash({ ok: result.ok, text: result.message });
                     }}
                   />
@@ -199,12 +199,14 @@ export function BannerArticleManager() {
       <AdminModal
         open={open}
         title={editing ? "编辑轮播图文" : "新增轮播图文"}
-        onClose={() => setOpen(false)}
+        onClose={() => { if (!uploading) setOpen(false); }}
         onSave={() => save()}
       >
         <div className="admin-article-layout is-modal">
           <div className="admin-article-fields">
-            <AdminFormField label="文章标题">
+            {uploading && <p>正在上传封面…</p>}
+        {flash && !flash.ok && <AdminFlash flash={flash} />}
+        <AdminFormField label="文章标题">
               <input
                 value={form.title}
                 onChange={e => set("title", e.target.value)}
@@ -239,9 +241,10 @@ export function BannerArticleManager() {
                 <div className="admin-image-controls">
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    disabled={uploading}
                     onChange={e => {
-                      readCover(e.target.files?.[0]);
+                      void readCover(e.target.files?.[0]);
                       e.target.value = "";
                     }}
                   />

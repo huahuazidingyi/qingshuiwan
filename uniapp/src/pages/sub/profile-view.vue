@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import AuthLoginModal from '../../components/AuthLoginModal.vue'
+import { largeText } from '../../store/text-mode'
+import PageTopInset from '../../components/PageTopInset.vue'
 import { ref, computed } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { useCommunity } from '../../store/community'
+import { hasResidentToken } from '../../../api/http'
+import { promptLogin } from '../../store/auth-prompt'
 import PageHeader from '../../components/PageHeader.vue'
 import ServiceCard from '../../components/ServiceCard.vue'
-import Icon from '../../components/Icon.vue'
 
 const VIEW_TITLES: Record<string, string> = {
   services: '志愿记录',
@@ -15,10 +19,21 @@ const VIEW_TITLES: Record<string, string> = {
   notifications: '社区通知',
 }
 
-type OrderFilter = '全部' | '已使用' | '未使用'
-const ORDER_FILTERS: OrderFilter[] = ['全部', '已使用', '未使用']
+type OrderFilter = '全部' | '已使用' | '未使用' | '已取消'
+const ORDER_FILTERS: OrderFilter[] = ['全部', '已使用', '未使用', '已取消']
 
-const { state, services, rewards } = useCommunity()
+const { state, services, rewards, refreshCommunity } = useCommunity()
+onShow(() => {
+  if (!view.value) return
+  if (!hasResidentToken() && view.value !== 'notifications') {
+    void promptLogin({
+      reason: '登录后可查看您的个人社区数据',
+      onSuccess: () => refreshCommunity(),
+    })
+    return
+  }
+  void refreshCommunity()
+})
 
 const view = ref('')
 const orderFilter = ref<OrderFilter>('全部')
@@ -55,6 +70,7 @@ const serviceRows = computed<any[]>(() =>
 const filteredOrders = computed<any[]>(() =>
   state.orders.filter((order: any) => {
     if (orderFilter.value === '已使用') return order.status === 'used'
+    if (orderFilter.value === '已取消') return order.status === 'cancelled'
     if (orderFilter.value === '未使用') return order.status === 'unused'
     return true
   })
@@ -65,28 +81,27 @@ const orderRows = computed<any[]>(() =>
       order,
       reward: rewards.value.find((r: any) => r.id === order.rewardId),
     }))
-    .filter((row: any) => row.reward)
 )
 function rewardIcon(id: string): string {
   const map: Record<string, string> = {
-    coffee: 'coffee',
-    craft: 'craft',
-    haircut: 'haircut',
-    vegetable: 'vegetable',
-    reading: 'reading',
-    health: 'health',
+    coffee: 'gift',
+    craft: 'gift-fill',
+    haircut: 'cut',
+    vegetable: 'bag',
+    reading: 'bookmark',
+    health: 'heart',
   }
-  return map[id] || 'users'
+  return map[id] || 'gift'
 }
 
 /* ---------- 我的意见反馈 ---------- */
-const myFeedbacks = computed<any[]>(() => state.feedbacks.filter((f: any) => !f.anonymous))
+const myFeedbacks = computed<any[]>(() => state.feedbacks.filter((f: any) => f.residentId === state.residentId))
 
 /* ---------- 我的服务需求 ---------- */
-const myNeeds = computed<any[]>(() => state.needs.filter((n: any) => n.requester === '林晓'))
+const myNeeds = computed<any[]>(() => state.needs.filter((n: any) => n.requesterId === state.residentId))
 
 /* ---------- 我的邻里动态 ---------- */
-const myPosts = computed<any[]>(() => state.posts.filter((p: any) => p.author === '林晓'))
+const myPosts = computed<any[]>(() => state.posts.filter((p: any) => p.authorId === state.residentId))
 
 /* ---------- 跳转 ---------- */
 function goVolunteer() {
@@ -110,7 +125,8 @@ function goNeighborhood() {
 </script>
 
 <template>
-  <view class="profile-view-page">
+  <view :class="{ 'qsw-large-text': largeText }" class="profile-view-page">
+    <PageTopInset />
     <PageHeader v-if="view" :title="headerTitle" :back="true" />
 
     <view v-if="view" class="profile-view-body">
@@ -121,19 +137,20 @@ function goNeighborhood() {
           <view class="muted">{{ state.serviceRecords.length }} 条记录</view>
         </view>
         <view v-for="row in serviceRows" :key="row.record.serviceId" class="record-item">
-          <ServiceCard :service="row.service" />
+          <ServiceCard v-if="row.service" :service="row.service" />
+          <view v-else class="notification-card">{{ row.record.serviceTitle }}</view>
           <view class="record-caption">
-            <text>{{ row.record.status === 'completed' ? '已完成 · 已获积分' : '待参与 · 完成后获积分' }}</text>
+            <text>{{ row.record.status === 'completed' ? '已完成 · 已获积分' : row.record.status === 'cancelled' ? '已取消' : '待参与 · 完成后获积分' }}</text>
             <text class="record-date">{{ row.record.date }}</text>
           </view>
         </view>
         <view v-if="!state.serviceRecords.length" class="empty-state">
-          <view class="ic"><Icon name="heartHandshake" :size="44" /></view>
+          <view class="ic"><up-icon name="heart" :size="44" ></up-icon></view>
           <view class="h3">还没有报名志愿服务</view>
           <view class="muted">从身边的小事开始，为社区添一份美好。</view>
           <view class="secondary-button empty-btn" @click="goVolunteer">
             <text>寻找志愿服务</text>
-            <Icon name="arrowRight" :size="15" />
+            <up-icon name="arrow-right" :size="15" ></up-icon>
           </view>
         </view>
       </template>
@@ -153,24 +170,24 @@ function goNeighborhood() {
         </view>
         <view v-for="row in orderRows" :key="row.order.id" class="order-list-card">
           <view class="order-icon">
-            <Icon :name="rewardIcon(row.reward.id)" :size="26" />
+            <up-icon :name="rewardIcon(row.order.rewardId)" :size="26" ></up-icon>
           </view>
           <view class="order-body">
-            <view class="order-title">{{ row.reward.title }}</view>
-            <view class="order-provider">{{ row.reward.provider }}</view>
+            <view class="order-title">{{ row.order.rewardTitle || row.reward?.title || "兑换权益" }}</view>
+            <view class="order-provider">{{ row.order.rewardProvider || row.reward?.provider }}</view>
             <view class="order-small">兑换时间：{{ row.order.date }}</view>
-            <view class="order-small">兑换码：{{ row.order.code }}</view>
+            <view v-if="row.order.status === 'unused'" class="order-small">兑换码：{{ row.order.code }}</view>
             <view class="order-small">凭证编号：{{ row.order.id }}</view>
-            <text class="tag tag-green order-tag">{{ row.order.status === 'unused' ? '待使用' : '已使用' }} · {{ row.reward.points }}积分</text>
+            <text class="tag tag-green order-tag">{{ row.order.status === 'cancelled' ? '已取消' : row.order.status === 'unused' ? '待使用' : '已使用' }} · {{ row.order.pointsSpent ?? row.reward?.points ?? "—" }}积分</text>
           </view>
         </view>
         <view v-if="!filteredOrders.length" class="empty-state">
-          <view class="ic"><Icon name="ticket" :size="40" /></view>
+          <view class="ic"><up-icon name="coupon" :size="40" ></up-icon></view>
           <view class="h3">暂无{{ orderFilter === '全部' ? '' : orderFilter }}兑换记录</view>
           <view class="muted">您的积分可兑换商家好礼、公共活动与社区服务。</view>
           <view class="secondary-button empty-btn" @click="goExchange">
             <text>去积分通兑</text>
-            <Icon name="arrowRight" :size="15" />
+            <up-icon name="arrow-right" :size="15" ></up-icon>
           </view>
         </view>
       </template>
@@ -197,17 +214,17 @@ function goNeighborhood() {
             <text>{{ item.date }}</text>
             <view class="topic-more">
               <text>查看回复</text>
-              <Icon name="arrowRight" :size="14" />
+              <up-icon name="arrow-right" :size="14" ></up-icon>
             </view>
           </view>
         </view>
         <view v-if="!myFeedbacks.length" class="empty-state">
-          <view class="ic"><Icon name="heartHandshake" :size="44" /></view>
+          <view class="ic"><up-icon name="email" :size="44" ></up-icon></view>
           <view class="h3">还没有提交意见</view>
           <view class="muted">把您的好建议投入社区意见箱。</view>
           <view class="secondary-button empty-btn" @click="goFeedbackSubmit">
             <text>我要提意见</text>
-            <Icon name="arrowRight" :size="15" />
+            <up-icon name="arrow-right" :size="15" ></up-icon>
           </view>
         </view>
       </template>
@@ -229,12 +246,12 @@ function goNeighborhood() {
           </view>
         </template>
         <view v-else class="empty-state">
-          <view class="ic"><Icon name="heartHandshake" :size="44" /></view>
+          <view class="ic"><up-icon name="file-text" :size="44" ></up-icon></view>
           <view class="h3">还没有发布服务需求</view>
           <view class="muted">有需要时，可在乐龄服务页发布，邻里来搭把手。</view>
           <view class="secondary-button empty-btn" @click="goCare">
             <text>去发布需求</text>
-            <Icon name="arrowRight" :size="15" />
+            <up-icon name="arrow-right" :size="15" ></up-icon>
           </view>
         </view>
       </template>
@@ -255,38 +272,34 @@ function goNeighborhood() {
           </view>
         </template>
         <view v-else class="empty-state">
-          <view class="ic"><Icon name="heartHandshake" :size="44" /></view>
+          <view class="ic"><up-icon name="chat" :size="44" ></up-icon></view>
           <view class="h3">还没有发布邻里动态</view>
           <view class="muted">分享身边的小美好，让邻里更靠近。</view>
           <view class="secondary-button empty-btn" @click="goNeighborhood">
             <text>去发布动态</text>
-            <Icon name="arrowRight" :size="15" />
+            <up-icon name="arrow-right" :size="15" ></up-icon>
           </view>
         </view>
       </template>
 
       <!-- 社区通知 -->
       <template v-else-if="view === 'notifications'">
-        <view class="notification-card">
-          <text class="tag tag-green">积分通兑</text>
-          <view class="notification-title">社区积分，让志愿付出更有回响</view>
-          <view class="notification-text">志愿服务完成并经确认后获得积分。合作商家、公共活动与公共服务统一使用社区积分。</view>
-          <view class="notification-small">2026.10.21 · 社区公告</view>
-        </view>
-        <view class="notification-card">
-          <text class="tag tag-blue">温馨提醒</text>
-          <view class="notification-title">参加服务前，请留意活动安排</view>
-          <view class="notification-text">查看服务地点与报名条件，按时参与。服务完成后经确认，积分将发放到您的账户。</view>
-          <view class="notification-small">2026.10.21 · 社区公告</view>
+        <view v-if="!(state.notices || []).length" class="empty-state">暂无社区通知</view>
+        <view v-for="notice in state.notices || []" :key="notice.id" class="notification-card">
+          <text class="tag tag-green">{{ notice.type }}</text>
+          <view class="notification-title">{{ notice.title }}</view>
+          <view class="notification-text" style="white-space: pre-wrap">{{ notice.content }}</view>
+          <view class="notification-small">{{ notice.date }}</view>
         </view>
       </template>
     </view>
   </view>
+    <AuthLoginModal />
 </template>
 
 <style scoped>
 .profile-view-page { padding: 0 0 60rpx; }
-.profile-view-body { padding: 8rpx 24rpx 40rpx; }
+.profile-view-body { padding: 8rpx 28rpx 40rpx; }
 
 .empty-btn { margin-top: 24rpx; }
 
@@ -297,12 +310,12 @@ function goNeighborhood() {
   justify-content: space-between;
   align-items: center;
   gap: 20rpx;
-  font-size: 22rpx;
+  font-size: calc(22rpx * var(--qsw-text-scale, 1));
   color: #9aaf9e;
   margin: 0 30rpx;
   line-height: 1.7;
 }
-.record-date { font-size: 20rpx; }
+.record-date { font-size: calc(20rpx * var(--qsw-text-scale, 1)); }
 
 /* ---------- 我的兑换凭证 ---------- */
 .orders-tabs { margin: 8rpx 0 24rpx; }
@@ -328,10 +341,10 @@ function goNeighborhood() {
   flex-shrink: 0;
 }
 .order-body { flex: 1; min-width: 0; }
-.order-title { font-size: 30rpx; font-weight: 500; color: #6a8874; }
-.order-provider { font-size: 24rpx; color: #9dae9f; margin: 14rpx 0; }
+.order-title { font-size: calc(30rpx * var(--qsw-text-scale, 1)); font-weight: 500; color: #6a8874; }
+.order-provider { font-size: calc(24rpx * var(--qsw-text-scale, 1)); color: #9dae9f; margin: 14rpx 0; }
 .order-small {
-  font-size: 22rpx;
+  font-size: calc(22rpx * var(--qsw-text-scale, 1));
   color: #a8b7ab;
   display: block;
   margin-bottom: 10rpx;
@@ -350,14 +363,14 @@ function goNeighborhood() {
 }
 .topic-tags { display: flex; gap: 14rpx; align-items: center; }
 .topic-title {
-  font-size: 38rpx;
+  font-size: calc(38rpx * var(--qsw-text-scale, 1));
   line-height: 1.7;
   margin: 24rpx 0 18rpx;
   font-weight: 600;
   color: #506b59;
 }
 .topic-text {
-  font-size: 26rpx;
+  font-size: calc(26rpx * var(--qsw-text-scale, 1));
   line-height: 1.9;
   color: #99a99b;
   display: -webkit-box;
@@ -373,14 +386,14 @@ function goNeighborhood() {
   padding-top: 26rpx;
   margin-top: 28rpx;
   border-top: 1rpx solid #edf2ee;
-  font-size: 24rpx;
+  font-size: calc(24rpx * var(--qsw-text-scale, 1));
   color: #a6b5a8;
 }
 .topic-more {
   display: flex;
   align-items: center;
   gap: 10rpx;
-  font-size: 26rpx;
+  font-size: calc(26rpx * var(--qsw-text-scale, 1));
   font-weight: 500;
   color: #689b7d;
 }
@@ -395,14 +408,14 @@ function goNeighborhood() {
 }
 .my-content-head .status-pill { margin-left: auto; }
 .my-content-title {
-  font-size: 32rpx;
+  font-size: calc(32rpx * var(--qsw-text-scale, 1));
   color: #244238;
   margin: 0 0 14rpx;
   font-weight: 600;
 }
 .my-content-desc,
 .my-content-text {
-  font-size: 28rpx;
+  font-size: calc(28rpx * var(--qsw-text-scale, 1));
   color: #7f9388;
   line-height: 1.7;
   margin: 0 0 20rpx;
@@ -411,10 +424,10 @@ function goNeighborhood() {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 25rpx;
+  font-size: calc(25rpx * var(--qsw-text-scale, 1));
   color: #9aaca3;
 }
-.my-content-points { color: #168773; font-size: 28rpx; font-weight: 600; }
+.my-content-points { color: #168773; font-size: calc(28rpx * var(--qsw-text-scale, 1)); font-weight: 600; }
 
 /* ---------- 社区通知 ---------- */
 .notification-card {
@@ -425,19 +438,19 @@ function goNeighborhood() {
   margin-bottom: 30rpx;
 }
 .notification-title {
-  font-size: 34rpx;
+  font-size: calc(34rpx * var(--qsw-text-scale, 1));
   color: #698773;
   line-height: 1.7;
   margin: 24rpx 0;
 }
 .notification-text {
-  font-size: 26rpx;
+  font-size: calc(26rpx * var(--qsw-text-scale, 1));
   line-height: 1.9;
   color: #9bad9f;
 }
 .notification-small {
   display: block;
-  font-size: 22rpx;
+  font-size: calc(22rpx * var(--qsw-text-scale, 1));
   color: #b0bfb3;
   margin-top: 34rpx;
 }

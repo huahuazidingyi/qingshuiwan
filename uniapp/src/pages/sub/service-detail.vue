@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import AuthLoginModal from '../../components/AuthLoginModal.vue'
+import { largeText } from '../../store/text-mode'
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { useCommunity } from '../../store/community'
 import Modal from '../../components/Modal.vue'
-import Icon from '../../components/Icon.vue'
 
 const { state, services, enroll, completeService } = useCommunity()
 
@@ -27,21 +28,23 @@ const isCompleted = computed(() => record.value?.status === 'completed')
 const isRegistered = computed(() => record.value?.status === 'registered')
 const remaining = computed(() => {
   if (!service.value) return 0
-  const occupied = service.value.enrolled + (record.value ? 1 : 0)
+  const occupied = service.value.enrolled
   return Math.max(0, service.value.capacity - occupied)
 })
 const isFull = computed(() => remaining.value <= 0 && !record.value)
 
-function handleEnroll() {
+async function handleEnroll() {
   if (!service.value) return
-  const result = enroll(service.value.id)
+  const result = await enroll(service.value.id)
+  if (result.needLogin) return
   feedback.value = result.message
   if (result.ok) isEnrollOpen.value = false
 }
 
-function handleComplete() {
+async function handleComplete() {
   if (!service.value) return
-  const result = completeService(service.value.id)
+  const result = await completeService(service.value.id)
+  if (result.needLogin) return
   feedback.value = result.message
   if (result.ok) isCompleteOpen.value = false
 }
@@ -58,10 +61,10 @@ function goMyServices() {
 </script>
 
 <template>
-  <view class="community-page detail-page">
+  <view :class="{ 'qsw-large-text': largeText }" class="community-page detail-page">
     <!-- 未找到服务 -->
     <view v-if="!service" class="empty-state card empty-card">
-      <view class="ic"><text class="warn-ico-lg">⚠️</text></view>
+      <view class="ic"><text class="warn-ico-lg">!</text></view>
       <view class="h3">未找到这项服务</view>
       <view class="muted">它可能已结束或暂时下架，返回服务列表看看其他活动吧。</view>
       <view class="primary-button empty-action" @click="goVolunteer">返回服务列表</view>
@@ -77,7 +80,7 @@ function goMyServices() {
           mode="aspectFill"
         />
         <view v-else class="detail-cover-placeholder">
-          <Icon name="sparkles" :size="44" />
+          <up-icon name="heart" :size="44" ></up-icon>
         </view>
         <view class="detail-cover-overlay" />
         <view class="detail-cover-content">
@@ -96,28 +99,28 @@ function goMyServices() {
         <view class="summary-desc">{{ service.description }}</view>
         <view class="detail-grid">
           <view class="detail-row">
-            <view class="detail-icon"><Icon name="calendar" :size="19" /></view>
+            <view class="detail-icon detail-icon--calendar"><up-icon name="calendar" :size="20" ></up-icon></view>
             <view class="detail-row-body">
               <view class="detail-row-label">活动时间</view>
               <view class="detail-row-value">{{ service.time }}</view>
             </view>
           </view>
           <view class="detail-row">
-            <view class="detail-icon"><Icon name="pin" :size="19" /></view>
+            <view class="detail-icon detail-icon--map"><up-icon name="map" :size="20" ></up-icon></view>
             <view class="detail-row-body">
               <view class="detail-row-label">服务地点</view>
               <view class="detail-row-value">{{ service.location }}</view>
             </view>
           </view>
           <view class="detail-row">
-            <view class="detail-icon"><Icon name="clock" :size="19" /></view>
+            <view class="detail-icon detail-icon--clock"><up-icon name="clock" :size="20" ></up-icon></view>
             <view class="detail-row-body">
               <view class="detail-row-label">服务时长</view>
               <view class="detail-row-value">{{ service.duration }}</view>
             </view>
           </view>
           <view class="detail-row">
-            <view class="detail-icon"><Icon name="users" :size="19" /></view>
+            <view class="detail-icon detail-icon--account"><up-icon name="account" :size="20" ></up-icon></view>
             <view class="detail-row-body">
               <view class="detail-row-label">报名情况</view>
               <view class="detail-row-value">剩余 {{ remaining }} / {{ service.capacity }} 个名额</view>
@@ -135,7 +138,7 @@ function goMyServices() {
         </view>
         <view class="bullet-list">
           <view v-for="(requirement, idx) in (service.requirements || [])" :key="idx" class="bullet-item">
-            <view class="bullet-icon"><Icon name="check" :size="17" /></view>
+            <view class="bullet-icon"><up-icon name="checkmark" :size="17" ></up-icon></view>
             <text class="bullet-text">{{ requirement }}</text>
           </view>
         </view>
@@ -143,7 +146,7 @@ function goMyServices() {
 
       <!-- 积分说明 -->
       <view class="notice">
-        <Icon name="shield" :size="20" />
+        <up-icon name="lock" :size="20" ></up-icon>
         <view class="notice-body">
           <view class="notice-title">积分温馨提示</view>
           <view class="notice-text">报名仅保留活动名额；参加活动并经社区确认后，积分才会到账。</view>
@@ -152,18 +155,18 @@ function goMyServices() {
 
       <!-- 操作反馈 -->
       <view v-if="feedback" class="feedback-block">
-        <Icon name="check" :size="22" />
+        <up-icon name="checkmark" :size="22" ></up-icon>
         <view class="feedback-body">
           <view class="feedback-title">{{ isCompleted ? '服务已完成' : '操作成功' }}</view>
           <view class="feedback-text">{{ feedback }}</view>
         </view>
         <view v-if="isCompleted" class="success-link" @click="goPoints">
           <text>查看积分</text>
-          <Icon name="arrowRight" :size="15" />
+          <up-icon name="arrow-right" :size="15" ></up-icon>
         </view>
         <view v-if="isRegistered && !isCompleted" class="success-link" @click="goMyServices">
           <text>我的服务</text>
-          <Icon name="arrowRight" :size="15" />
+          <up-icon name="arrow-right" :size="15" ></up-icon>
         </view>
       </view>
 
@@ -172,7 +175,7 @@ function goMyServices() {
         <!-- 已完成 -->
         <template v-if="isCompleted">
           <view class="action-status">
-            <Icon name="check" :size="20" />
+            <up-icon name="checkmark" :size="20" ></up-icon>
             <view class="action-status-body">
               <view class="action-status-title">本次服务已完成</view>
               <view class="action-status-desc">积分已记录，可前往积分中心查看</view>
@@ -181,10 +184,14 @@ function goMyServices() {
           <view class="primary-button" @click="goPoints">查看我的积分</view>
         </template>
 
+        <template v-else-if="record?.status === 'cancelled'">
+          <view class="action-status">此报名已取消</view>
+        </template>
+
         <!-- 已报名 -->
         <template v-else-if="isRegistered">
           <view class="action-status">
-            <Icon name="calendar" :size="20" />
+            <up-icon name="calendar" :size="20" ></up-icon>
             <view class="action-status-body">
               <view class="action-status-title">你已成功报名</view>
               <view class="action-status-desc">请按时参加，完成后等待社区确认</view>
@@ -199,7 +206,7 @@ function goMyServices() {
         <!-- 名额已满 -->
         <template v-else-if="isFull">
           <view class="action-status">
-            <Icon name="users" :size="20" />
+            <up-icon name="account" :size="20" ></up-icon>
             <view class="action-status-body">
               <view class="action-status-title">当前名额已满</view>
               <view class="action-status-desc">可返回列表浏览其他社区服务</view>
@@ -211,7 +218,7 @@ function goMyServices() {
         <!-- 可报名 -->
         <template v-else>
           <view class="action-status">
-            <Icon name="users" :size="20" />
+            <up-icon name="account" :size="20" ></up-icon>
             <view class="action-status-body">
               <view class="action-status-title">尚余 {{ remaining }} 个名额</view>
               <view class="action-status-desc">报名成功后，可在“我的服务”查看</view>
@@ -228,7 +235,7 @@ function goMyServices() {
             即将报名「{{ service.title }}」。请确认你能在 {{ service.time }} 到达 {{ service.location }}。
           </view>
           <view class="notice compact-notice">
-            <text class="warn-ico">⚠️</text>
+            <text class="warn-ico">!</text>
             <view class="notice-text">参加活动并经社区确认后获得积分，报名不会直接发放积分。</view>
           </view>
           <view class="modal-actions">
@@ -242,7 +249,7 @@ function goMyServices() {
       <Modal :open="isCompleteOpen" title="完成服务确认" @close="isCompleteOpen = false">
         <view class="modal-copy">
           <view class="notice compact-notice">
-            <text class="warn-ico">⚠️</text>
+            <text class="warn-ico">!</text>
             <view class="notice-text">确认后将把本次服务标记为已完成，积分将发放给志愿者。</view>
           </view>
           <view class="modal-actions">
@@ -253,6 +260,7 @@ function goMyServices() {
       </Modal>
     </template>
   </view>
+    <AuthLoginModal />
 </template>
 
 <style scoped>
@@ -260,8 +268,8 @@ function goMyServices() {
 
 /* 空状态 */
 .empty-card { padding: 72rpx 40rpx; }
-.warn-ico { font-size: 34rpx; line-height: 1; flex-shrink: 0; }
-.warn-ico-lg { font-size: 52rpx; line-height: 1; }
+.warn-ico { font-size: calc(34rpx * var(--qsw-text-scale, 1)); line-height: 1; flex-shrink: 0; }
+.warn-ico-lg { font-size: calc(52rpx * var(--qsw-text-scale, 1)); line-height: 1; }
 .empty-action { margin-top: 28rpx; padding: 20rpx 44rpx; }
 
 /* 封面 */
@@ -300,18 +308,18 @@ function goMyServices() {
 }
 .detail-cover-content .service-tags { display: flex; gap: 10rpx; }
 .detail-cover-content .detail-title {
-  font-size: 46rpx;
+  font-size: calc(46rpx * var(--qsw-text-scale, 1));
   font-weight: 600;
   color: #fff;
   line-height: 1.6;
   margin: 16rpx 0;
 }
-.cover-points { font-size: 30rpx; color: #e4d3ac; }
+.cover-points { font-size: calc(30rpx * var(--qsw-text-scale, 1)); color: #e4d3ac; }
 
 /* 简介 */
 .detail-summary { margin: 34rpx 0; }
 .summary-desc {
-  font-size: 28rpx;
+  font-size: calc(28rpx * var(--qsw-text-scale, 1));
   line-height: 1.9;
   color: #607c6b;
   margin-bottom: 26rpx;
@@ -331,22 +339,29 @@ function goMyServices() {
   line-height: 1.7;
 }
 .detail-icon {
+  width: 40rpx;
+  height: 40rpx;
   display: flex;
   align-items: center;
   justify-content: center;
   margin-top: 4rpx;
   color: #8cad95;
   flex-shrink: 0;
+  transform-origin: center;
 }
+.detail-icon--calendar { transform: scale(1.14); }
+.detail-icon--map { transform: scale(0.88); }
+.detail-icon--clock { transform: scale(1.14); }
+.detail-icon--account { transform: scale(0.88); }
 .detail-row-body { flex: 1; min-width: 0; }
 .detail-row-label {
   display: block;
-  font-size: 22rpx;
+  font-size: calc(22rpx * var(--qsw-text-scale, 1));
   color: #a2b4a5;
 }
 .detail-row-value {
   display: block;
-  font-size: 24rpx;
+  font-size: calc(24rpx * var(--qsw-text-scale, 1));
   font-weight: 500;
   color: #647e6b;
   line-height: 1.8;
@@ -357,11 +372,11 @@ function goMyServices() {
 .detail-content { padding: 28rpx 26rpx 32rpx; }
 .eyebrow {
   color: #71937e;
-  font-size: 22rpx;
+  font-size: calc(22rpx * var(--qsw-text-scale, 1));
   letter-spacing: 2rpx;
 }
 .detail-content .section-title {
-  font-size: 36rpx;
+  font-size: calc(36rpx * var(--qsw-text-scale, 1));
   font-weight: 600;
   color: #2c423d;
   margin: 16rpx 0 8rpx;
@@ -380,7 +395,7 @@ function goMyServices() {
 .bullet-icon { display: flex; margin-top: 4rpx; flex-shrink: 0; }
 .bullet-text {
   flex: 1;
-  font-size: 27rpx;
+  font-size: calc(27rpx * var(--qsw-text-scale, 1));
   color: #607c6b;
 }
 
@@ -388,14 +403,14 @@ function goMyServices() {
 .detail-page .notice { margin: 34rpx 0 0; align-items: flex-start; }
 .notice-body { flex: 1; min-width: 0; }
 .notice-title {
-  font-size: 26rpx;
+  font-size: calc(26rpx * var(--qsw-text-scale, 1));
   font-weight: 600;
   color: #507660;
   display: block;
   margin-bottom: 8rpx;
 }
 .notice-text {
-  font-size: 25rpx;
+  font-size: calc(25rpx * var(--qsw-text-scale, 1));
   line-height: 1.8;
   color: #507660;
 }
@@ -414,14 +429,14 @@ function goMyServices() {
   color: #7eaa8b;
 }
 .feedback-body { flex: 1; min-width: 0; }
-.feedback-title { font-size: 28rpx; font-weight: 500; color: #3f9e78; }
-.feedback-text { font-size: 24rpx; margin-top: 8rpx; line-height: 1.8; color: #607c6b; }
+.feedback-title { font-size: calc(28rpx * var(--qsw-text-scale, 1)); font-weight: 500; color: #3f9e78; }
+.feedback-text { font-size: calc(24rpx * var(--qsw-text-scale, 1)); margin-top: 8rpx; line-height: 1.8; color: #607c6b; }
 .success-link {
   display: flex;
   align-items: center;
   gap: 8rpx;
   color: #7aa589;
-  font-size: 26rpx;
+  font-size: calc(26rpx * var(--qsw-text-scale, 1));
   margin-left: auto;
 }
 
@@ -445,32 +460,32 @@ function goMyServices() {
 }
 .action-status-body { flex: 1; min-width: 0; }
 .action-status-title {
-  font-size: 28rpx;
+  font-size: calc(28rpx * var(--qsw-text-scale, 1));
   display: block;
   color: #6e987d;
   font-weight: 500;
 }
 .action-status-desc {
-  font-size: 22rpx;
+  font-size: calc(22rpx * var(--qsw-text-scale, 1));
   display: block;
   margin-top: 10rpx;
   color: #a0b3a5;
   line-height: 1.8;
 }
 .action-buttons { display: flex; gap: 20rpx; }
-.action-buttons > * { flex: 1; }
+.action-buttons > .secondary-button, .action-buttons > .primary-button { flex: 1; }
 .action-dock .primary-button,
 .action-dock > .secondary-button { min-width: 0; }
 
 /* 弹窗 */
 .modal-lead {
-  font-size: 28rpx;
+  font-size: calc(28rpx * var(--qsw-text-scale, 1));
   color: #8a9f8f;
   line-height: 1.95;
   margin: 30rpx 0;
 }
 .compact-notice { margin: 30rpx 0; align-items: center; }
-.compact-notice .notice-text { flex: 1; font-size: 26rpx; line-height: 1.8; color: #2c6b58; }
+.compact-notice .notice-text { flex: 1; font-size: calc(26rpx * var(--qsw-text-scale, 1)); line-height: 1.8; color: #2c6b58; }
 .modal-actions { display: flex; gap: 20rpx; margin-top: 42rpx; }
-.modal-actions > * { flex: 1; }
+.modal-actions > .secondary-button, .modal-actions > .primary-button { flex: 1; }
 </style>

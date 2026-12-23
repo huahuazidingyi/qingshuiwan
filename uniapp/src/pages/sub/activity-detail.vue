@@ -1,8 +1,8 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
+import { largeText } from '../../store/text-mode'
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { useCommunity } from '../../store/community'
-import Icon from '../../components/Icon.vue'
 
 /**
  * 过往活动详情页：以公众号文章样式只读展示活动回顾富文本（activity.article），
@@ -131,9 +131,9 @@ function previewAlbum(index: number) {
 </script>
 
 <template>
-  <view class="community-page detail-page article-view activity-detail">
+  <view :class="{ 'qsw-large-text': largeText }" class="community-page detail-page article-view activity-detail">
     <view v-if="!activity" class="empty-state">
-      <view class="ic"><Icon name="camera" :size="46" /></view>
+      <view class="ic"><up-icon name="calendar" :size="42" ></up-icon></view>
       <view class="h3">未找到该活动回顾</view>
     </view>
 
@@ -173,7 +173,7 @@ function previewAlbum(index: number) {
 
       <view v-if="album.length" class="album-section">
         <view class="album-title">
-          <Icon name="camera" :size="18" />
+          <up-icon name="photo" :size="18" ></up-icon>
           <text>活动影集</text>
         </view>
         <view class="album-grid">
@@ -197,8 +197,8 @@ function previewAlbum(index: number) {
 .article { background: #fff; padding-bottom: 32rpx; }
 
 .article-header { padding: 44rpx 36rpx 28rpx; }
-.article-title { font-size: 46rpx; line-height: 1.4; color: #1f3a2e; font-weight: 700; margin: 0 0 28rpx; letter-spacing: 0.6rpx; }
-.article-meta { display: flex; align-items: center; gap: 16rpx; font-size: 27rpx; color: #93a69b; }
+.article-title { font-size: calc(46rpx * var(--qsw-text-scale, 1)); line-height: 1.4; color: #1f3a2e; font-weight: 700; margin: 0 0 28rpx; letter-spacing: 0.6rpx; }
+.article-meta { display: flex; align-items: center; gap: 16rpx; font-size: calc(27rpx * var(--qsw-text-scale, 1)); color: #93a69b; }
 .article-avatar { width: 44rpx; height: 44rpx; border-radius: 50%; background: #edf5ea; flex-shrink: 0; }
 .article-source { color: #5b8f72; font-weight: 600; }
 .article-date { color: #9fb0a6; }
@@ -206,26 +206,28 @@ function previewAlbum(index: number) {
 .article-view .article-cover { display: block; width: calc(100% - 72rpx); height: 380rpx; margin: 0 36rpx 8rpx; border-radius: 16rpx; background: #eef2f0; }
 
 .article-body { padding: 20rpx 36rpx 36rpx; }
-.rich-block { margin: 0 0 30rpx; font-size: 32rpx; line-height: 1.85; color: #35453d; }
-.rich-block.rich-lead { color: #4a6557; font-size: 31rpx; background: #f3f8f3; border-left: 6rpx solid #168773; padding: 20rpx 24rpx; border-radius: 0 12rpx 12rpx 0; margin-bottom: 40rpx; }
-.rich-block.rich-h2 { color: #244238; font-size: 37rpx; font-weight: 700; line-height: 1.4; margin: 48rpx 0 24rpx; padding-left: 20rpx; border-left: 8rpx solid #168773; }
-.rich-block.rich-h3 { color: #2f5544; font-size: 33rpx; font-weight: 650; margin: 40rpx 0 16rpx; }
-.rich-block.rich-blockquote { margin: 36rpx 0; padding: 24rpx 28rpx; background: #f7faf7; border-radius: 16rpx; color: #6d8176; font-size: 29rpx; line-height: 1.75; }
+.rich-block { margin: 0 0 30rpx; font-size: calc(32rpx * var(--qsw-text-scale, 1)); line-height: 1.85; color: #35453d; }
+.rich-block.rich-lead { color: #4a6557; font-size: calc(31rpx * var(--qsw-text-scale, 1)); background: #f3f8f3; border-left: 6rpx solid #168773; padding: 20rpx 24rpx; border-radius: 0 12rpx 12rpx 0; margin-bottom: 40rpx; }
+.rich-block.rich-h2 { color: #244238; font-size: calc(37rpx * var(--qsw-text-scale, 1)); font-weight: 700; line-height: 1.4; margin: 48rpx 0 24rpx; padding-left: 20rpx; border-left: 8rpx solid #168773; }
+.rich-block.rich-h3 { color: #2f5544; font-size: calc(33rpx * var(--qsw-text-scale, 1)); font-weight: 650; margin: 40rpx 0 16rpx; }
+.rich-block.rich-blockquote { margin: 36rpx 0; padding: 24rpx 28rpx; background: #f7faf7; border-radius: 16rpx; color: #6d8176; font-size: calc(29rpx * var(--qsw-text-scale, 1)); line-height: 1.75; }
 .rich-block.rich-figure { margin: 32rpx 0; }
 .rich-text { white-space: pre-wrap; }
 .rich-img { display: block; width: 100%; border-radius: 16rpx; background: #eef2f0; }
-.rich-caption { font-size: 25rpx; color: #9aaca3; text-align: center; margin-top: 12rpx; line-height: 1.6; }
+.rich-caption { font-size: calc(25rpx * var(--qsw-text-scale, 1)); color: #9aaca3; text-align: center; margin-top: 12rpx; line-height: 1.6; }
 .rich-block.rich-list { margin-bottom: 32rpx; }
 .rich-li { display: flex; align-items: flex-start; gap: 14rpx; margin-bottom: 16rpx; line-height: 1.85; }
 .rich-bullet { color: #168773; font-weight: 700; flex-shrink: 0; }
 .rich-li-text { flex: 1; }
 
 .album-section { margin: 8rpx 36rpx 0; padding-top: 28rpx; border-top: 1rpx solid #eef2ef; }
-.album-title { display: flex; align-items: center; gap: 12rpx; font-size: 34rpx; font-weight: 700; color: #244238; margin-bottom: 24rpx; }
+.album-title { display: flex; align-items: center; gap: 12rpx; font-size: calc(34rpx * var(--qsw-text-scale, 1)); font-weight: 700; color: #244238; margin-bottom: 24rpx; }
 .album-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20rpx; }
 .album-item { overflow: hidden; }
 .album-img { display: block; width: 100%; height: 240rpx; border-radius: 18rpx; background: #eef2f0; }
-.album-caption { font-size: 25rpx; color: #819389; margin-top: 10rpx; text-align: center; line-height: 1.5; }
+.album-caption { font-size: calc(25rpx * var(--qsw-text-scale, 1)); color: #819389; margin-top: 10rpx; text-align: center; line-height: 1.5; }
 
-.article-footer { display: flex; justify-content: space-between; align-items: center; margin: 36rpx 36rpx 0; padding-top: 28rpx; border-top: 1rpx solid #eef2ef; font-size: 25rpx; color: #a9b8af; }
+.article-footer { display: flex; justify-content: space-between; align-items: center; margin: 36rpx 36rpx 0; padding-top: 28rpx; border-top: 1rpx solid #eef2ef; font-size: calc(25rpx * var(--qsw-text-scale, 1)); color: #a9b8af; }
 </style>
+
+

@@ -1,3 +1,7 @@
+import { useMemo } from "react";
+import { resolveCatalogAssets } from "@/lib/assets";
+import { apiRequest, getErrorMessage } from "@/lib/api";
+import type { AdminSnapshot } from "@/lib/admin-types";
 import {
   type CashRequest,
   type CashStatus,
@@ -140,6 +144,7 @@ export interface CommunityContextValue {
   /** 今天是否已经完成签到。 */
   hasCheckedInToday: () => boolean;
   reset: () => void;
+
   // 邻里互动
   likePost: (id: string) => ActionResult;
   addComment: (postId: string, content: string) => ActionResult;
@@ -789,7 +794,7 @@ function nextDemoCode(state: CommunityState): string {
 
 export function CommunityProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<CommunityState>(readStoredState);
-  // Update the ref before scheduling React work so rapid sequential calls see the newest state.
+  // Keep rapid consecutive local actions consistent with the latest committed value.
   const stateRef = useRef(state);
 
   const commit = useCallback((nextState: CommunityState) => {
@@ -1954,4 +1959,53 @@ export function useCommunity(): CommunityContextValue {
   if (!context)
     throw new Error("useCommunity 必须在 CommunityProvider 内使用。");
   return context;
+}
+
+const adminCommunityContext = createContext<{ state: AdminSnapshot; refresh: () => Promise<void> } | null>(null);
+
+export function AdminCommunityProvider({ state, refresh, children }: {
+  state: AdminSnapshot; refresh: () => Promise<void>; children: ReactNode;
+}) {
+  const displayState = useMemo(() => resolveCatalogAssets(state), [state]);
+  return <adminCommunityContext.Provider value={{ state: displayState, refresh }}>{children}</adminCommunityContext.Provider>;
+}
+
+export function useAdminCommunity() {
+  const context = useContext(adminCommunityContext);
+  if (!context) throw new Error("Missing admin community provider");
+  const { state, refresh } = context;
+  const item = (resource: string, id: string) => `/${resource}/${encodeURIComponent(id)}`;
+  const action = async (path: string, method: string, body?: unknown): Promise<ActionResult> => {
+    try {
+      await apiRequest(`/admin${path}`, { method, body });
+    } catch (error) { return { ok: false, message: getErrorMessage(error) }; }
+    try { await refresh(); }
+    catch { return { ok: true, message: "已保存，但列表刷新失败，请重新加载。" }; }
+    return { ok: true, message: "操作成功。" };
+  };
+  return {
+    state, services: state.catalogServices, rewards: state.catalogRewards,
+    activities: state.catalogActivities, bannerArticles: state.bannerArticles,
+    addService: (input: unknown) => action("/services", "POST", input),
+    updateService: (id: string, input: unknown) => action(item("services", id), "PATCH", input),
+    removeService: (id: string) => action(item("services", id), "DELETE"),
+    addReward: (input: unknown) => action("/rewards", "POST", input),
+    updateReward: (id: string, input: unknown) => action(item("rewards", id), "PATCH", input),
+    removeReward: (id: string) => action(item("rewards", id), "DELETE"),
+    setResidentStatus: (id: string, status: "ACTIVE" | "DISABLED") => action(`${item("residents", id)}/status`, "PATCH", { status }),
+    adjustResidentPoints: (id: string, amount: number, reason: string) => action(`${item("residents", id)}/points`, "POST", { amount, reason }),
+    redeemOrder: (orderId: string) => action("/orders/redeem", "POST", { orderId }),
+    completeService: (id: string) => action(`${item("service-enrollments", id)}/complete`, "POST"),
+    review: (target: "need" | "post" | "comment", id: string, status: string, _postId?: string, points?: number) =>
+      action(`${item(`${target}s`, id)}/review`, "PATCH", { status, points }),
+    publishActivity: (input: unknown) => action("/activities", "POST", input),
+    updateActivity: (id: string, input: { status: string }) => action(item("activities", id), "PATCH", input),
+    saveActivityArticle: (id: string, content: string) => action(`${item("activities", id)}/article`, "PUT", { content }),
+    replyFeedback: (id: string, reply: string, status: string) => action(`${item("feedbacks", id)}/reply`, "POST", { reply, status }),
+    removeFeedback: (id: string) => action(item("feedbacks", id), "DELETE"),
+    saveBannerArticle: (input: Omit<BannerArticle, "id" | "updatedAt"> & { id?: string }) =>
+      action(input.id ? item("banners", input.id) : "/banners", input.id ? "PATCH" : "POST", input),
+    removeBannerArticle: (id: string) => action(item("banners", id), "DELETE"),
+    reorderBannerArticles: (orderedIds: string[]) => action("/banners/reorder", "POST", { orderedIds }),
+  };
 }

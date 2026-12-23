@@ -4,6 +4,7 @@ import {
   activityTypeLabel,
   feedbackStatusLabel,
   mapActivity,
+  mapFeedback,
   mapNeed,
   mapOrder,
   mapServiceRecord,
@@ -48,6 +49,14 @@ describe('community mapper labels', () => {
 });
 
 describe('community mappers', () => {
+  it('redacts anonymous feedback identity for anyone other than the submitter', () => {
+    const row = { id: 'f1', residentId: 'r1', authorName: '测试居民', contact: 'private', anonymous: true, status: 'PENDING' };
+    for (const viewer of [undefined, 'r2']) {
+      expect(mapFeedback(row, viewer)).toMatchObject({ author: '匿名居民', residentId: undefined, contact: undefined });
+    }
+    expect(mapFeedback(row, 'r1')).toMatchObject({ author: '测试居民', residentId: 'r1', contact: 'private' });
+  });
+
   it('maps an activity response to UI labels', () => {
     const result = mapActivity({
       id: 'act-1', title: '活动', type: 'VOLUNTEER', description: '说明', date: '2026-10-01',
@@ -70,6 +79,7 @@ describe('community mappers', () => {
       id: 'enrollment-1', serviceId: 'service-1', status: 'registered', serviceTitle: '净滩',
     });
     expect(mapServiceRecord({ id: 'e2', serviceId: 's2', status: 'COMPLETED' }).status).toBe('completed');
+    expect(mapServiceRecord({ id: 'e3', serviceId: 's2', status: 'CANCELLED' }).status).toBe('cancelled');
   });
 
   it('maps need fields including requester and responder', () => {

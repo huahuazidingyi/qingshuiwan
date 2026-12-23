@@ -16,3 +16,22 @@ export const assets = {
   vegetable: "/manus-storage/community/vegetable.webp",
   reading: "/manus-storage/community/reading.webp",
 };
+
+/** Resolve the seed catalog's portable image paths to bundled assets. */
+const portableSeedNames = new Set(["neighbor", "meal", "library", "garden", "coffee", "workshop", "haircut", "vegetable", "reading", "health", "festival"]);
+
+export function resolveCatalogAssets<T>(value: T): T {
+  if (typeof value === 'string') {
+    const match = /^\/images\/([a-z]+)\.webp$/.exec(value);
+    if (match && portableSeedNames.has(match[1])) return assets[match[1] as keyof typeof assets] as T;
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(resolveCatalogAssets) as T;
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveCatalogAssets(item)])) as T;
+  return value;
+}
+
+export function serializeCatalogAsset(value: string): string {
+  const name = (Object.keys(assets) as Array<keyof typeof assets>).find(key => portableSeedNames.has(key) && assets[key] === value);
+  return name ? `/images/${name}.webp` : value;
+}

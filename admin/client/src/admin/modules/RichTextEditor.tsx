@@ -1,3 +1,4 @@
+import { getErrorMessage, uploadAdminImage } from "@/lib/api";
 import { useEffect, useRef, useState } from "react";
 import {
   Bold,
@@ -21,14 +22,14 @@ import {
 export default function RichTextEditor({
   value,
   onChange,
-  onImageUpload,
 }: {
   value: string;
   onChange: (html: string) => void;
-  onImageUpload?: (file: File) => string;
 }) {
   const editorRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
   const [urlOpen, setUrlOpen] = useState(false);
   const [imgUrl, setImgUrl] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
@@ -47,27 +48,27 @@ export default function RichTextEditor({
     emit();
   };
 
-  const insertHtml = (html: string) => {
-    editorRef.current?.focus();
-    document.execCommand("insertHTML", false, html);
-    emit();
-  };
-
-  const handleFile = (file?: File) => {
-    if (!file || !file.type.startsWith("image/")) return;
-    let src = "";
-    if (onImageUpload) {
-      src = onImageUpload(file);
-    } else {
-      // 默认同步读取为 dataURL，保证原型即时预览。
-      const reader = new FileReader();
-      reader.onload = () => {
-        insertHtml(`<img src="${String(reader.result)}" alt="文章配图" />`);
-      };
-      reader.readAsDataURL(file);
-      return;
-    }
-    if (src) insertHtml(`<img src="${src}" alt="文章配图" />`);
+  const handleFile = async (file?: File) => {
+    if (!file || uploading) return;
+    const selection = window.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+    setUploadError("");
+    setUploading(true);
+    try {
+      const src = await uploadAdminImage(file);
+      const editor = editorRef.current;
+      if (!editor) return;
+      editor.focus();
+      if (range && selection && editor.contains(range.commonAncestorContainer)) {
+        selection.removeAllRanges();
+        selection.addRange(range);
+      } else {
+        selection?.selectAllChildren(editor);
+        selection?.collapseToEnd();
+      }
+      run("insertImage", src);
+    } catch (error) { setUploadError(getErrorMessage(error)); }
+    finally { setUploading(false); }
   };
 
   const applyLink = () => {
@@ -79,7 +80,8 @@ export default function RichTextEditor({
 
   const applyImageUrl = () => {
     const url = imgUrl.trim();
-    if (url) insertHtml(`<img src="${url}" alt="文章配图" />`);
+    if (/^https?:\/\//i.test(url)) run("insertImage", url);
+    else if (url) setUploadError("请输入 HTTP 或 HTTPS 图片地址。");
     setImgUrl("");
     setUrlOpen(false);
   };
@@ -100,6 +102,8 @@ export default function RichTextEditor({
 
   return (
     <div className="rte">
+      {uploading && <p role="status">正在上传配图，请等待插入后再保存。</p>}
+      {uploadError && <p role="alert">{uploadError}</p>}
       <div className="rte-toolbar">
         {tools.map(({ label, Icon, action, title }) => (
           <button
@@ -108,6 +112,7 @@ export default function RichTextEditor({
             className="rte-tool"
             title={title || label}
             onMouseDown={e => e.preventDefault()}
+            disabled={uploading}
             onClick={action}
           >
             <Icon size={15} />
@@ -125,7 +130,7 @@ export default function RichTextEditor({
         <input
           ref={fileRef}
           type="file"
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp,image/gif"
           hidden
           onChange={e => {
             handleFile(e.target.files?.[0]);

@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import AuthLoginModal from '../../components/AuthLoginModal.vue'
+import { largeText } from '../../store/text-mode'
+import { onShow } from '@dcloudio/uni-app'
 import { ref, computed } from 'vue'
 import { useCommunity } from '../../store/community'
 import Modal from '../../components/Modal.vue'
-import Icon from '../../components/Icon.vue'
 
 type ActivityTab = 'ongoing' | 'past'
 
 const { state, activities, signupActivity } = useCommunity()
+onShow(() => { uni.$emit('qsw:community-refresh') })
 const tab = ref<ActivityTab>('ongoing')
 const flash = ref<{ ok: boolean; text: string } | null>(null)
 const signupFor = ref<string | null>(null)
@@ -25,10 +28,10 @@ function isSigned(a: any): boolean {
   return !!a && state.activitySignups.includes(a.id)
 }
 function remaining(a: any): number {
-  return Math.max(0, Number(a?.quota ?? 0) - Number(a?.enrolled ?? 0) - (isSigned(a) ? 1 : 0))
+  return Math.max(0, Number(a?.quota ?? 0) - Number(a?.enrolled ?? 0))
 }
 function joined(a: any): number {
-  return Math.min(Number(a?.quota ?? 0), Number(a?.enrolled ?? 0) + (isSigned(a) ? 1 : 0))
+  return Math.min(Number(a?.quota ?? 0), Number(a?.enrolled ?? 0))
 }
 function pointsLabel(a: any): string {
   return cost(a) > 0 ? `需 ${a.costPoints} 积分报名` : `+${a.points} 积分`
@@ -63,10 +66,11 @@ function openSignup(a: any) {
   signupNote.value = ''
   signupFor.value = a.id
 }
-function confirmSignup() {
+async function confirmSignup() {
   if (!signupFor.value) return
   if (cannotAfford.value) return
-  const result = signupActivity(signupFor.value, signupNote.value)
+  const result = await signupActivity(signupFor.value, signupNote.value)
+  if (result.needLogin) return
   flash.value = { ok: result.ok, text: result.message }
   if (result.ok) closeSignup()
 }
@@ -76,7 +80,7 @@ function goDetail(id: string) {
 </script>
 
 <template>
-  <view class="community-page activities-page">
+  <view :class="{ 'qsw-large-text': largeText }" class="community-page activities-page">
     <view class="activity-tabs" aria-label="活动分类">
       <view class="tab" :class="tab === 'ongoing' ? 'active' : ''" @click="switchTab('ongoing')">进行中</view>
       <view class="tab" :class="tab === 'past' ? 'active' : ''" @click="switchTab('past')">过往活动</view>
@@ -85,7 +89,7 @@ function goDetail(id: string) {
     <view class="page-lead">志愿同行、文化共庆，一起把日子过热闹</view>
 
     <view v-if="flash" class="flash-bar" :class="flash.ok ? 'is-ok' : 'is-err'">
-      <Icon :name="flash.ok ? 'check' : 'close'" :size="16" />
+      <up-icon :name="flash.ok ? 'checkmark' : 'close'" :size="16" ></up-icon>
       <text class="flash-text">{{ flash.text }}</text>
     </view>
 
@@ -105,15 +109,15 @@ function goDetail(id: string) {
           <view class="activity-title">{{ activity.title }}</view>
           <view class="muted activity-desc">{{ activity.description }}</view>
           <view class="activity-meta">
-            <text class="meta-item"><Icon name="calendar" :size="13" />{{ activity.date }}</text>
-            <text class="meta-item"><Icon name="pin" :size="13" />{{ activity.location }}</text>
-            <text class="meta-item"><Icon name="users" :size="13" />{{ quotaLabel(activity) }}</text>
+            <text class="meta-item"><up-icon name="calendar" :size="13" ></up-icon>{{ activity.date }}</text>
+            <text class="meta-item"><up-icon name="map" :size="13" ></up-icon>{{ activity.location }}</text>
+            <text class="meta-item"><up-icon name="account" :size="13" ></up-icon>{{ quotaLabel(activity) }}</text>
           </view>
           <view class="activity-footer">
             <text class="points-badge">{{ pointsLabel(activity) }}</text>
             <view class="activity-buttons">
               <view v-if="isPast(activity)" class="primary-button small" @click="goDetail(activity.id)">
-                <Icon name="camera" :size="15" />
+                <up-icon name="photo" :size="15" ></up-icon>
                 <text>活动影集</text>
               </view>
               <view
@@ -153,36 +157,37 @@ function goDetail(id: string) {
       </view>
     </Modal>
   </view>
+    <AuthLoginModal />
 </template>
 
 <style scoped>
-.community-page.activities-page { padding: 24rpx 24rpx 60rpx; }
-.page-lead { font-size: 26rpx; color: #92a398; line-height: 1.7; margin: 0 0 30rpx; }
+.community-page.activities-page { padding: 20rpx 28rpx 60rpx; }
+.page-lead { font-size: calc(26rpx * var(--qsw-text-scale, 1)); color: #92a398; line-height: 1.7; margin: 0 0 30rpx; }
 
-.flash-bar { display: flex; align-items: center; gap: 16rpx; border-radius: 18rpx; padding: 22rpx 26rpx; font-size: 27rpx; margin-bottom: 24rpx; }
+.flash-bar { display: flex; align-items: center; gap: 16rpx; border-radius: 18rpx; padding: 22rpx 26rpx; font-size: calc(27rpx * var(--qsw-text-scale, 1)); margin-bottom: 24rpx; }
 .flash-bar.is-ok { background: #eaf5ee; color: #3f9e78; }
 .flash-bar.is-err { background: #fbeceb; color: #b9524a; }
 .flash-text { flex: 1; line-height: 1.6; }
 
-.activity-past-empty { background: #fff; border: 1rpx dashed #dbe6df; border-radius: 24rpx; padding: 52rpx 32rpx; text-align: center; color: #93a59b; font-size: 27rpx; }
+.activity-past-empty { background: #fff; border: 1rpx dashed #dbe6df; border-radius: 24rpx; padding: 52rpx 32rpx; text-align: center; color: #93a59b; font-size: calc(27rpx * var(--qsw-text-scale, 1)); }
 
 .activity-list { display: flex; flex-direction: column; gap: 28rpx; }
 .activity-card { background: #fff; border: 1rpx solid #e7eeea; border-radius: 26rpx; overflow: hidden; }
 .activity-cover { display: block; width: 100%; height: 280rpx; background: #eef2f0; }
 .activity-body { padding: 26rpx 28rpx 28rpx; }
 .activity-tags { display: flex; align-items: center; gap: 12rpx; margin-bottom: 16rpx; flex-wrap: wrap; }
-.activity-title { font-size: 32rpx; font-weight: 600; color: #253c39; line-height: 1.4; margin-bottom: 10rpx; }
-.activity-desc { font-size: 27rpx; line-height: 1.7; margin-bottom: 18rpx; }
-.activity-meta { display: flex; flex-wrap: wrap; gap: 12rpx 24rpx; font-size: 25rpx; color: #8b9d94; margin-bottom: 24rpx; }
+.activity-title { font-size: calc(32rpx * var(--qsw-text-scale, 1)); font-weight: 600; color: #253c39; line-height: 1.4; margin-bottom: 10rpx; }
+.activity-desc { font-size: calc(27rpx * var(--qsw-text-scale, 1)); line-height: 1.7; margin-bottom: 18rpx; }
+.activity-meta { display: flex; flex-wrap: wrap; gap: 12rpx 24rpx; font-size: calc(25rpx * var(--qsw-text-scale, 1)); color: #8b9d94; margin-bottom: 24rpx; }
 .activity-meta .meta-item { display: inline-flex; align-items: center; gap: 8rpx; }
 .activity-footer { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
 .activity-buttons { display: flex; gap: 14rpx; }
-.primary-button.small { padding: 14rpx 26rpx; border-radius: 14rpx; font-size: 26rpx; gap: 8rpx; }
+.primary-button.small { padding: 14rpx 26rpx; border-radius: 14rpx; font-size: calc(26rpx * var(--qsw-text-scale, 1)); gap: 8rpx; }
 .primary-button.is-disabled { opacity: 0.45; }
 
 .signup-form { display: flex; flex-direction: column; gap: 24rpx; }
 .signup-form .field { margin-bottom: 0; }
-.signup-points-hint { display: flex; flex-wrap: wrap; gap: 12rpx 24rpx; padding: 20rpx 24rpx; border-radius: 20rpx; background: #f4f9f6; border: 1rpx solid #e0ede5; font-size: 26rpx; }
+.signup-points-hint { display: flex; flex-wrap: wrap; gap: 12rpx 24rpx; padding: 20rpx 24rpx; border-radius: 20rpx; background: #f4f9f6; border: 1rpx solid #e0ede5; font-size: calc(26rpx * var(--qsw-text-scale, 1)); }
 .signup-points-hint .is-cost { color: #c2613c; font-weight: 650; }
 .signup-points-hint .is-earn { color: #2f6f59; font-weight: 650; }
 .signup-points-hint .is-warn { color: #b4443c; font-weight: 650; }

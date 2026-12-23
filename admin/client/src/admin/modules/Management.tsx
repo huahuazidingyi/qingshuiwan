@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { apiRequest, getErrorMessage, uploadAdminImage } from "@/lib/api";
+import { useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
-import { useCommunity, type CommunityService } from "@/contexts/CommunityContext";
+import { useAdminCommunity, type CommunityService } from "@/contexts/CommunityContext";
 import {
   AdminButton,
   AdminCard,
@@ -87,126 +88,56 @@ function useFlash() {
 
 /* ---------------- 居民管理 ---------------- */
 
-type Resident = {
-  id: string;
-  name: string;
-  phone: string;
-  role: string;
-  points: number;
-  date: string;
-  status: "正常" | "已禁用";
-};
-
-const seedResidents: Resident[] = [
-  { id: "r1", name: "林晓", phone: "138****2026", role: "认证居民 / 志愿者", points: 360, date: "2026-09-12", status: "正常" },
-  { id: "r2", name: "王阿姨", phone: "139****3371", role: "认证居民", points: 180, date: "2026-09-18", status: "正常" },
-  { id: "r3", name: "陈奶奶", phone: "136****8092", role: "长者居民", points: 90, date: "2026-09-21", status: "正常" },
-  { id: "r4", name: "张阿姨", phone: "137****5520", role: "志愿者", points: 240, date: "2026-10-02", status: "正常" },
-  { id: "r5", name: "严淑贤", phone: "188****6147", role: "认证居民", points: 60, date: "2026-10-08", status: "正常" },
-  { id: "r6", name: "李海", phone: "135****7733", role: "社区工作人员", points: 0, date: "2026-10-11", status: "正常" },
-];
-
-export function ResidentsAdmin() {
-  const { state } = useCommunity();
-  const [residents, setResidents] = useState(seedResidents);
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", phone: "", role: "认证居民" });
+export function ResidentsAdmin({ canManage, canAdjustPoints }: { canManage: boolean; canAdjustPoints: boolean }) {
+  const { state, setResidentStatus, adjustResidentPoints } = useAdminCommunity();
   const { flash, setFlash } = useFlash();
-  const list = useList(
-    residents.map(item =>
-      item.name === "林晓" ? { ...item, points: state.balance } : item
-    ),
-    (row, keyword, status) =>
-      (status === "全部" || row.status === status) &&
-      `${row.name}${row.phone}`.includes(keyword)
+  const [pending, setPending] = useState(false);
+  const [target, setTarget] = useState<{ id: string; name: string; status?: "ACTIVE" | "DISABLED" } | null>(null);
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const source = state.residents.map(row => ({ ...row, label: row.status === "DISABLED" ? "已禁用" : "正常" }));
+  const list = useList(source, (row, keyword, status) =>
+    (status === "全部" || row.label === status) && `${row.name}${row.phone}`.includes(keyword.trim())
   );
-
-  const add = () => {
-    if (!form.name.trim()) {
-      setFlash({ ok: false, text: "请填写居民姓名。" });
+  const save = async () => {
+    if (!target || pending || (target.status ? !canManage : !canAdjustPoints)) return;
+    const value = Number(amount);
+    if (!target.status && (!Number.isInteger(value) || !value || Math.abs(value) > 100000 || !reason.trim())) {
+      setFlash({ ok: false, text: "请填写调整原因，积分须为非零整数，绝对值不超过 100000。" });
       return;
     }
-    setResidents(prev => [
-      {
-        id: `r-${Date.now()}`,
-        name: form.name.trim(),
-        phone: form.phone.trim() || "未登记",
-        role: form.role,
-        points: 0,
-        date: "2026-12-10",
-        status: "正常",
-      },
-      ...prev,
-    ]);
-    setOpen(false);
-    setForm({ name: "", phone: "", role: "认证居民" });
-    setFlash({ ok: true, text: "居民档案已新增（演示数据）。" });
+    setPending(true);
+    try {
+      const result = target.status ? await setResidentStatus(target.id, target.status) : await adjustResidentPoints(target.id, value, reason.trim());
+      setFlash(toFlash(result));
+      if (result.ok) setTarget(null);
+    } finally { setPending(false); }
   };
-
   return (
     <>
       <AdminFlash flash={flash} />
-      <FilterBar
-        fields={filterFields(
-          list.keyword,
-          list.setKeyword,
-          list.status,
-          list.setStatus,
-          ["正常", "已禁用"],
-          "姓名 / 手机",
-          "输入姓名或手机号"
-        )}
-        onSearch={list.apply}
-        onReset={list.reset}
-      />
-      <AdminCard
-        title="居民列表"
-        desc="共管理社区认证居民档案，居民端账号与积分账户联动"
-        action={
-          <AdminButton onClick={() => setOpen(true)}>
-            <Plus size={14} /> 新增居民
-          </AdminButton>
-        }
-      >
-        <AdminTable<Resident>
-          columns={[
-            { title: "居民", render: r => <span className="cell-title">{r.name}</span>, width: "12%" },
-            { title: "手机号", render: r => r.phone },
-            { title: "可用积分", render: r => <span className="cell-strong">{r.points}</span> },
-            { title: "注册时间", render: r => r.date },
-            { title: "状态", render: r => <StatusPill status={r.status} /> },
-            {
-              title: "操作",
-              render: r => (
-                <>
-                  <LinkButton label="查看" onClick={() => setFlash({ ok: true, text: `${r.name}：${r.phone}，可用积分 ${r.points}。` })} />
-                  <LinkButton
-                    label={r.status === "正常" ? "禁用" : "启用"}
-                    tone="danger"
-                    onClick={() =>
-                      setResidents(prev =>
-                        prev.map(item =>
-                          item.id === r.id
-                            ? { ...item, status: item.status === "正常" ? "已禁用" : "正常" }
-                            : item
-                        )
-                      )
-                    }
-                  />
-                </>
-              ),
-            },
-          ]}
-          rows={list.paged}
-          rowKey={r => r.id}
-        />
+      <FilterBar fields={filterFields(list.keyword, list.setKeyword, list.status, list.setStatus, ["正常", "已禁用"], "姓名 / 手机", "输入姓名或手机号")} onSearch={list.apply} onReset={list.reset} />
+      <AdminCard title="居民列表" desc="居民首次登录小程序时创建账号，可在此管理账号状态和积分。">
+        <AdminTable columns={[
+          { title: "居民", render: (row: (typeof source)[number]) => <span className="cell-title">{row.name}</span> },
+          ...(canManage ? [{ title: "手机号", render: (row: (typeof source)[number]) => row.phone || "未登记" }] : []),
+          ...(canAdjustPoints ? [{ title: "积分余额", render: (row: (typeof source)[number]) => row.points }] : []),
+          { title: "注册时间", render: row => row.joinedAt },
+          { title: "状态", render: row => <StatusPill status={row.label} /> },
+          { title: "操作", render: row => <>
+            {canAdjustPoints && <LinkButton label="调整积分" onClick={() => { setAmount(""); setReason(""); setTarget({ id: row.id, name: row.name }); }} />}
+            {canManage && <LinkButton label={row.status === "DISABLED" ? "启用" : "禁用"} onClick={() => setTarget({ id: row.id, name: row.name, status: row.status === "DISABLED" ? "ACTIVE" : "DISABLED" })} />}
+          </> },
+        ]} rows={list.paged} rowKey={row => row.id} />
         <AdminPager total={list.rows.length} page={list.page} size={PAGE_SIZE} onPage={list.setPage} />
       </AdminCard>
-      <AdminModal open={open} title="新增居民" onClose={() => setOpen(false)} onSave={add}>
-        <div className="admin-inline-form">
-          <AdminFormField label="姓名"><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="请输入姓名" /></AdminFormField>
-          <AdminFormField label="手机号"><input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="例如 138****0000" /></AdminFormField>
-        </div>
+      <AdminModal open={!!target} title={target?.status ? "更改居民状态" : "调整居民积分"} onClose={() => { if (!pending) setTarget(null); }} onSave={pending ? undefined : save}>
+        {target?.status ? <p>确认{target.status === "ACTIVE" ? "启用" : "禁用"}居民「{target.name}」？</p> : <>
+          <p>居民：{target?.name}</p>
+          <AdminFormField label="积分变动（正数增加，负数扣减）"><input type="number" min={-100000} max={100000} step={1} value={amount} onChange={event => setAmount(event.target.value)} /></AdminFormField>
+          <AdminFormField label="调整原因"><input value={reason} maxLength={100} onChange={event => setReason(event.target.value)} /></AdminFormField>
+        </>}
+        {flash && !flash.ok && <AdminFlash flash={flash} />}
       </AdminModal>
     </>
   );
@@ -249,16 +180,16 @@ export function ServicesAdmin() {
     addService,
     updateService,
     removeService,
-  } = useCommunity();
-  const [offline, setOffline] = useState<string[]>([]);
+  } = useAdminCommunity();
   const [open, setOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [detail, setDetail] = useState<CommunityService | null>(null);
   const [form, setForm] = useState<ServiceForm>(emptyServiceForm);
   const { flash, setFlash } = useFlash();
 
   // services 已包含后台新增项目；标记哪些是后台新增以便编辑/删除
   const customIds = new Set(state.customServices.map(item => item.id));
-  const all = services.map(item => ({ ...item, online: !offline.includes(item.id) }));
+  const all = services.map(item => ({ ...item, online: item.active !== false }));
   const list = useList(
     all,
     (row, keyword, status) =>
@@ -286,17 +217,17 @@ export function ServicesAdmin() {
     });
     setOpen(true);
   };
-  const readImage = (file?: File) => {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setFlash({ ok: false, text: "请选择图片文件。" });
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => setForm(prev => ({ ...prev, image: String(reader.result || "") }));
-    reader.readAsDataURL(file);
+  const readImage = async (file?: File) => {
+    if (!file || uploading) return;
+    setUploading(true);
+    setFlash(null);
+    try {
+      const image = await uploadAdminImage(file);
+      setForm(prev => ({ ...prev, image }));
+    } catch (error) { setFlash({ ok: false, text: getErrorMessage(error) }); }
+    finally { setUploading(false); }
   };
-  const save = () => {
+  const save = async () => {
     const payload = {
       title: form.title,
       category: form.category,
@@ -312,17 +243,15 @@ export function ServicesAdmin() {
         .filter(Boolean),
       image: form.image.trim() || undefined,
     };
-    const result = form.id
-      ? updateService(form.id, payload)
-      : addService(payload);
+    const result = await (form.id ? updateService(form.id, payload) : addService(payload));
     setFlash(toFlash(result));
     if (result.ok) {
       setOpen(false);
       setForm({ ...emptyServiceForm });
     }
   };
-  const remove = (id: string) => {
-    setFlash(toFlash(removeService(id)));
+  const remove = async (id: string) => {
+    setFlash(toFlash(await removeService(id)));
   };
 
   return (
@@ -357,7 +286,7 @@ export function ServicesAdmin() {
                   <LinkButton
                     label={row.online ? "下架" : "上架"}
                     tone={row.online ? "danger" : "primary"}
-                    onClick={() => setOffline(prev => row.online ? [...prev, row.id] : prev.filter(id => id !== row.id))}
+                    onClick={async () => setFlash(toFlash(await updateService(row.id, { active: !row.online })))}
                   />
                 </>
               ),
@@ -367,10 +296,10 @@ export function ServicesAdmin() {
           rowKey={row => row.id}
         />
         <AdminPager total={list.rows.length} page={list.page} size={PAGE_SIZE} onPage={list.setPage} />
-        <p className="admin-table-note">共 {services.length} 个服务项目，其中后台新增 {state.customServices.length} 个（自动同步到居民端）。下架仅作用于本后台演示。</p>
+        <p className="admin-table-note">共 {services.length} 个服务项目。下架后居民端不再开放报名。</p>
       </AdminCard>
 
-      <AdminModal open={open} title={form.id ? "编辑服务项目" : "新增服务项目"} onClose={() => setOpen(false)} onSave={save}>
+      <AdminModal open={open} title={form.id ? "编辑服务项目" : "新增服务项目"} onClose={() => { if (!uploading) setOpen(false); }} onSave={uploading ? undefined : save}>
         <div className="admin-form-field">
           <span>封面图片（上传或填写图片地址）</span>
           <div className="admin-image-picker">
@@ -378,7 +307,9 @@ export function ServicesAdmin() {
               {form.image ? <img src={form.image} alt="封面预览" /> : <span>暂无封面</span>}
             </div>
             <div className="admin-image-controls">
-              <input type="file" accept="image/*" onChange={e => readImage(e.target.files?.[0])} />
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={uploading} onChange={e => { void readImage(e.target.files?.[0]); e.target.value = ""; }} />
+              {uploading && <span>正在上传图片…</span>}
+              {flash && !flash.ok && <AdminFlash flash={flash} />}
               <input value={form.image.startsWith("data:") ? "" : form.image} onChange={e => setForm({ ...form, image: e.target.value })} placeholder="或粘贴图片 URL" />
               {form.image && <button type="button" className="admin-link-btn is-danger" onClick={() => setForm({ ...form, image: "" })}>清除图片</button>}
             </div>
@@ -426,7 +357,7 @@ export function ServicesAdmin() {
 /* ---------------- 服务记录 ---------------- */
 
 export function RecordsAdmin() {
-  const { state, services, completeService } = useCommunity();
+  const { state, services, completeService } = useAdminCommunity();
   const { flash, setFlash } = useFlash();
   const source = state.serviceRecords.map(record => {
     const service = services.find(item => item.id === record.serviceId);
@@ -441,33 +372,35 @@ export function RecordsAdmin() {
     <>
       <AdminFlash flash={flash} />
       <div className="admin-stat-grid is-three">
-        <AdminStat label="报名记录" value={state.serviceRecords.length} hint="当前居民端演示账户" />
+        <AdminStat label="报名记录" value={state.serviceRecords.length} />
         <AdminStat label="已完成" value={state.serviceRecords.filter(r => r.status === "completed").length} tone="green" />
         <AdminStat label="待参加" value={state.serviceRecords.filter(r => r.status === "registered").length} tone="amber" />
       </div>
-      <FilterBar fields={filterFields(list.keyword, list.setKeyword, list.status, list.setStatus, ["registered", "completed"], "服务项目", "输入服务名称")} onSearch={list.apply} onReset={list.reset} />
+      <FilterBar fields={filterFields(list.keyword, list.setKeyword, list.status, list.setStatus, ["registered", "completed", "cancelled"], "服务项目", "输入服务名称")} onSearch={list.apply} onReset={list.reset} />
       <AdminCard title="服务记录" desc="报名、完成与积分发放记录">
         <AdminTable
           columns={[
             { title: "服务项目", render: (r: (typeof source)[number]) => <span className="cell-title">{r.title}</span> },
-            { title: "居民", render: () => "林晓（演示账号）" },
+            { title: "居民", render: (r: (typeof source)[number]) => r.residentName || "—" },
             { title: "报名时间", render: (r: (typeof source)[number]) => r.date },
             { title: "积分", render: (r: (typeof source)[number]) => <span className="cell-strong">+{r.points}</span> },
-            { title: "状态", render: (r: (typeof source)[number]) => <StatusPill status={r.status === "completed" ? "已完成" : "待响应"} /> },
+            { title: "状态", render: (r: (typeof source)[number]) => <StatusPill status={r.status === "completed" ? "已完成" : r.status === "cancelled" ? "已取消" : "待响应"} /> },
             {
               title: "操作",
               render: (r: (typeof source)[number]) => r.status === "completed" ? (
                 <span className="admin-muted">已结算</span>
+              ) : r.status === "cancelled" ? (
+                <span className="admin-muted">不可结算</span>
               ) : (
-                <LinkButton label="确认完成并发积分" onClick={() => {
-                  const result = completeService(r.serviceId);
+                <LinkButton label="确认完成并发积分" onClick={async () => {
+                  const result = await completeService(r.id ?? "");
                   setFlash({ ok: result.ok, text: result.message });
                 }} />
               ),
             },
           ]}
           rows={list.paged}
-          rowKey={r => r.serviceId}
+          rowKey={r => r.id ?? r.serviceId}
         />
         <AdminPager total={list.rows.length} page={list.page} size={PAGE_SIZE} onPage={list.setPage} />
       </AdminCard>
@@ -478,7 +411,7 @@ export function RecordsAdmin() {
 /* ---------------- 服务需求 ---------------- */
 
 export function NeedsAdmin() {
-  const { state, review } = useCommunity();
+  const { state, review } = useAdminCommunity();
   const { flash, setFlash } = useFlash();
   const [detailId, setDetailId] = useState<string | null>(null);
   const [approveId, setApproveId] = useState<string | null>(null);
@@ -489,8 +422,8 @@ export function NeedsAdmin() {
       (status === "全部" || row.status === status) &&
       `${row.title}${row.requester}${row.category}`.includes(keyword)
   );
-  const act = (id: string, next: "已驳回" | "已下架") => {
-    const result = review("need", id, next);
+  const act = async (id: string, next: "已驳回" | "已下架") => {
+    const result = await review("need", id, next);
     setFlash({ ok: result.ok, text: result.message });
   };
   // 审核通过时由工作人员核定积分。
@@ -498,13 +431,13 @@ export function NeedsAdmin() {
     setApprovePoints(50);
     setApproveId(id);
   };
-  const confirmApprove = () => {
+  const confirmApprove = async () => {
     if (!approveId) return;
     if (!Number.isFinite(approvePoints) || approvePoints <= 0) {
       setFlash({ ok: false, text: "请填写大于 0 的核定积分。" });
       return;
     }
-    const result = review(
+    const result = await review(
       "need",
       approveId,
       "待响应",
@@ -627,7 +560,7 @@ export function NeedsAdmin() {
 /* ---------------- 内容审核 ---------------- */
 
 export function ContentAdmin() {
-  const { state, review } = useCommunity();
+  const { state, review } = useAdminCommunity();
   const [tab, setTab] = useState<"动态" | "评论">("动态");
   const [detailId, setDetailId] = useState<string | null>(null);
   const { flash, setFlash } = useFlash();
@@ -677,9 +610,9 @@ export function ContentAdmin() {
                 <>
                   <LinkButton label="详情" onClick={() => setDetailId(r.id)} />
                   {r.displayStatus === "已下架" ? (
-                    <LinkButton label="上架" tone="primary" onClick={() => setFlash(toFlash(review("post", r.id, "已发布")))} />
+                    <LinkButton label="上架" tone="primary" onClick={async () => setFlash(toFlash(await review("post", r.id, "已发布")))} />
                   ) : (
-                    <LinkButton label="下架" tone="danger" onClick={() => setFlash(toFlash(review("post", r.id, "已下架")))} />
+                    <LinkButton label="下架" tone="danger" onClick={async () => setFlash(toFlash(await review("post", r.id, "已下架")))} />
                   )}
                 </>
               ) },
@@ -696,9 +629,9 @@ export function ContentAdmin() {
               { title: "操作", render: (r: (typeof comments)[number]) => (
                 <>
                   {r.displayStatus === "已下架" ? (
-                    <LinkButton label="上架" tone="primary" onClick={() => setFlash(toFlash(review("comment", r.id, "已发布", r.postId)))} />
+                    <LinkButton label="上架" tone="primary" onClick={async () => setFlash(toFlash(await review("comment", r.id, "已发布", r.postId)))} />
                   ) : (
-                    <LinkButton label="下架" tone="danger" onClick={() => setFlash(toFlash(review("comment", r.id, "已下架", r.postId)))} />
+                    <LinkButton label="下架" tone="danger" onClick={async () => setFlash(toFlash(await review("comment", r.id, "已下架", r.postId)))} />
                   )}
                 </>
               ) },
@@ -753,9 +686,10 @@ function toFlash(result: { ok: boolean; message: string }) {
 /* ---------------- 社区活动 ---------------- */
 
 export function ActivitiesAdmin() {
-  const { activities, state, publishActivity, saveActivityArticle } = useCommunity();
+  const { activities, state, publishActivity, updateActivity, saveActivityArticle } = useAdminCommunity();
   const { flash, setFlash } = useFlash();
   const [open, setOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [detailFor, setDetailFor] = useState<string | null>(null);
   const [articleFor, setArticleFor] = useState<{
     id: string;
@@ -764,24 +698,38 @@ export function ActivitiesAdmin() {
   } | null>(null);
   const [form, setForm] = useState({ title: "", type: "志愿活动", date: "", location: "", quota: 30, points: 50, costPoints: 0, description: "", image: "" });
   const list = useList(
-    activities.map(item => ({ ...item, signups: state.activitySignups.filter(id => id === item.id).length })),
+    activities,
     (row, keyword, status) =>
       (status === "全部" || row.status === status) &&
       `${row.title}${row.location}`.includes(keyword)
   );
+  const [ending, setEnding] = useState(false);
   const detailActivity = activities.find(item => item.id === detailFor);
-  const readImage = (file?: File) => {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) { setFlash({ ok: false, text: "请选择图片文件。" }); return; }
-    const reader = new FileReader();
-    reader.onload = () => setForm(prev => ({ ...prev, image: String(reader.result || "") }));
-    reader.readAsDataURL(file);
+  const endActivity = async () => {
+    if (!detailActivity || ending || detailActivity.status === "已结束") return;
+    setEnding(true);
+    try { setFlash(toFlash(await updateActivity(detailActivity.id, { status: "已结束" }))); }
+    finally { setEnding(false); }
   };
-  const add = () => {
-    const result = publishActivity({
+  const readImage = async (file?: File) => {
+    if (!file || uploading) return;
+    setUploading(true);
+    setFlash(null);
+    try {
+      const image = await uploadAdminImage(file);
+      setForm(prev => ({ ...prev, image }));
+    } catch (error) { setFlash({ ok: false, text: getErrorMessage(error) }); }
+    finally { setUploading(false); }
+  };
+  const add = async () => {
+    if (!form.title.trim() || !form.date.trim() || !form.location.trim() || form.quota < 1) {
+      setFlash({ ok: false, text: "请填写活动名称、时间、地点及有效名额。" });
+      return;
+    }
+    const result = await publishActivity({
       ...form,
       type: form.type as "志愿活动" | "文化活动",
-      description: form.description.trim() || "社区工作人员发布的活动（演示）。",
+      description: form.description.trim() || "社区工作人员发布的活动。",
       image: form.image.trim() || undefined,
     });
     setFlash(toFlash(result));
@@ -792,21 +740,21 @@ export function ActivitiesAdmin() {
       <AdminFlash flash={flash} />
       <div className="admin-stat-grid is-three">
         <AdminStat label="活动总数" value={activities.length} />
-        <AdminStat label="报名人次" value={state.activitySignups.length} tone="blue" />
+        <AdminStat label="报名人次" value={state.activitySignupRecords.length} tone="blue" />
         <AdminStat label="已结束" value={activities.filter(a => a.status === "已结束").length} tone="amber" />
       </div>
-      <FilterBar fields={filterFields(list.keyword, list.setKeyword, list.status, list.setStatus, ["报名中", "已结束"], "活动名称", "输入活动名称或地点")} onSearch={list.apply} onReset={list.reset} />
+      <FilterBar fields={filterFields(list.keyword, list.setKeyword, list.status, list.setStatus, ["报名中", "节目征集中", "已结束"], "活动名称", "输入活动名称或地点")} onSearch={list.apply} onReset={list.reset} />
       <AdminCard title="社区活动列表" desc="活动发布、报名进度与状态跟踪" action={<AdminButton onClick={() => setOpen(true)}><Plus size={14} /> 发布活动</AdminButton>}>
         <AdminTable
           columns={[
-            { title: "封面", render: (r: (typeof activities)[number] & { signups: number }) => r.image ? <img className="admin-thumb" src={r.image} alt="封面" /> : <span className="admin-muted">无图</span> },
-            { title: "活动名称", render: (r: (typeof activities)[number] & { signups: number }) => <><span className="cell-title">{r.title}</span><span className="cell-sub">{r.type}</span></> },
-            { title: "活动时间", render: (r: (typeof activities)[number] & { signups: number }) => r.date },
-            { title: "地点", render: (r: (typeof activities)[number] & { signups: number }) => r.location },
-            { title: "报名", render: (r: (typeof activities)[number] & { signups: number }) => `${r.enrolled + r.signups} / ${r.quota}` },
+            { title: "封面", render: (r: (typeof activities)[number]) => r.image ? <img className="admin-thumb" src={r.image} alt="封面" /> : <span className="admin-muted">无图</span> },
+            { title: "活动名称", render: (r: (typeof activities)[number]) => <><span className="cell-title">{r.title}</span><span className="cell-sub">{r.type}</span></> },
+            { title: "活动时间", render: (r: (typeof activities)[number]) => r.date },
+            { title: "地点", render: (r: (typeof activities)[number]) => r.location },
+            { title: "报名", render: (r: (typeof activities)[number]) => `${r.enrolled} / ${r.quota}` },
             {
               title: "积分",
-              render: (r: (typeof activities)[number] & { signups: number }) => (
+              render: (r: (typeof activities)[number]) => (
                 <span className="cell-strong">
                   {r.points > 0 ? `+${r.points}` : ""}
                   {Number(r.costPoints ?? 0) > 0 ? ` -${r.costPoints}报名` : ""}
@@ -814,10 +762,10 @@ export function ActivitiesAdmin() {
                 </span>
               ),
             },
-            { title: "状态", render: (r: (typeof activities)[number] & { signups: number }) => <StatusPill status={r.status} /> },
+            { title: "状态", render: (r: (typeof activities)[number]) => <StatusPill status={r.status} /> },
             {
               title: "活动回顾",
-              render: (r: (typeof activities)[number] & { signups: number }) =>
+              render: (r: (typeof activities)[number]) =>
                 r.status === "已结束" ? (
                   <LinkButton
                     label="编辑回顾"
@@ -831,7 +779,7 @@ export function ActivitiesAdmin() {
             },
             {
               title: "操作",
-              render: (r: (typeof activities)[number] & { signups: number }) => (
+              render: (r: (typeof activities)[number]) => (
                 <LinkButton label="查看详情" onClick={() => setDetailFor(r.id)} />
               ),
             },
@@ -841,7 +789,7 @@ export function ActivitiesAdmin() {
         />
         <AdminPager total={list.rows.length} page={list.page} size={PAGE_SIZE} onPage={list.setPage} />
       </AdminCard>
-      <AdminModal open={open} title="发布社区活动" onClose={() => setOpen(false)} onSave={add}>
+      <AdminModal open={open} title="发布社区活动" onClose={() => { if (!uploading) setOpen(false); }} onSave={uploading ? undefined : add}>
         <div className="admin-inline-form">
           <AdminFormField label="活动名称"><input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} /></AdminFormField>
           <AdminFormField label="活动类型"><select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}><option>志愿活动</option><option>文化活动</option></select></AdminFormField>
@@ -855,7 +803,9 @@ export function ActivitiesAdmin() {
           <div className="admin-image-picker">
             <div className="admin-image-preview">{form.image ? <img src={form.image} alt="封面预览" /> : <span>暂无封面</span>}</div>
             <div className="admin-image-controls">
-              <input type="file" accept="image/*" onChange={e => readImage(e.target.files?.[0])} />
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={uploading} onChange={e => { void readImage(e.target.files?.[0]); e.target.value = ""; }} />
+              {uploading && <span>正在上传图片…</span>}
+              {flash && !flash.ok && <AdminFlash flash={flash} />}
               <input value={form.image.startsWith("data:") ? "" : form.image} onChange={e => setForm({ ...form, image: e.target.value })} placeholder="或粘贴图片 URL" />
               {form.image && <button type="button" className="admin-link-btn is-danger" onClick={() => setForm({ ...form, image: "" })}>清除图片</button>}
             </div>
@@ -867,9 +817,9 @@ export function ActivitiesAdmin() {
         open={!!articleFor}
         title={`编辑活动回顾 · ${articleFor?.title ?? ""}`}
         onClose={() => setArticleFor(null)}
-        onSave={() => {
+        onSave={async () => {
           if (!articleFor) return;
-          const result = saveActivityArticle(articleFor.id, articleFor.content);
+          const result = await saveActivityArticle(articleFor.id, articleFor.content);
           setFlash(toFlash(result));
           if (result.ok) setArticleFor(null);
         }}
@@ -892,34 +842,21 @@ export function ActivitiesAdmin() {
               <span>类型：{detailActivity.type}</span>
               <span>时间：{detailActivity.date}</span>
               <span>地点：{detailActivity.location}</span>
-              <span>名额：{detailActivity.enrolled + state.activitySignups.filter(id => id === detailActivity.id).length} / {detailActivity.quota}</span>
+              <span>名额：{detailActivity.enrolled} / {detailActivity.quota}</span>
               <span>积分：{detailActivity.points > 0 ? `+${detailActivity.points}` : "—"}{Number(detailActivity.costPoints ?? 0) > 0 ? ` · -${detailActivity.costPoints}报名` : ""}</span>
               <span>状态：<StatusPill status={detailActivity.status} /></span>
             </div>
             <div className="admin-detail-subtitle">报名人员</div>
-            {(() => {
-              const mine = state.activitySignups.filter(id => id === detailActivity.id);
-              const note = state.activitySignupNotes[detailActivity.id];
-              return mine.length === 0 ? (
-                <p className="admin-muted">
-                  {detailActivity.enrolled > 0
-                    ? `已有 ${detailActivity.enrolled} 人报名（历史报名记录，无人员明细）`
-                    : "暂无报名人员"}
-                </p>
-              ) : (
-                <div className="admin-comment-list">
-                  {mine.map((_, index) => (
-                    <div className="admin-comment-item" key={`${detailActivity.id}-${index}`}>
-                      <div className="admin-comment-head">
-                        <strong>林晓（演示账号）</strong>
-                        <span className="admin-points">已报名</span>
-                      </div>
-                      <p>{note ? `报名内容：${note}` : "报名内容：未填写"}</p>
-                    </div>
-                  ))}
-                </div>
-              );
-            })()}
+            <AdminTable columns={[
+              { title: "居民", render: (row: (typeof state.activitySignupRecords)[number]) => row.residentName },
+              { title: "手机号", render: row => row.residentPhone || "—" },
+              { title: "报名时间", render: row => row.date },
+              { title: "报名备注", render: row => row.note || "—" },
+            ]} rows={state.activitySignupRecords.filter(row => row.activityId === detailActivity.id)} rowKey={row => row.id} />
+            {detailActivity.status !== "已结束" && <AdminButton disabled={ending} onClick={() => {
+              if (window.confirm("结束后居民不能继续报名，确定结束活动？")) void endActivity();
+            }}>结束活动</AdminButton>}
+            <AdminFlash flash={flash} />
           </div>
         )}
       </AdminModal>
@@ -930,11 +867,11 @@ export function ActivitiesAdmin() {
 /* ---------------- 积分流水 ---------------- */
 
 export function PointsAdmin() {
-  const { state } = useCommunity();
-  const source = [...state.transactions].reverse();
+  const { state } = useAdminCommunity();
+  const source = state.transactions;
   const list = useList(source, (row, keyword, status) =>
     (status === "全部" || (status === "获得积分" ? row.amount > 0 : row.amount < 0)) &&
-    row.title.includes(keyword)
+    `${row.title}${row.residentName ?? ""}${row.id}`.includes(keyword.trim())
   );
   return (
     <>
@@ -943,12 +880,14 @@ export function PointsAdmin() {
         <AdminStat label="累计获得" value={state.totalEarned} tone="green" />
         <AdminStat label="累计使用" value={state.totalSpent} tone="amber" />
       </div>
-      <FilterBar fields={filterFields(list.keyword, list.setKeyword, list.status, list.setStatus, ["获得积分", "使用积分"], "流水标题", "输入流水关键词")} onSearch={list.apply} onReset={list.reset} />
-      <AdminCard title="积分流水" desc="居民端积分账户的收支明细">
+      <FilterBar fields={filterFields(list.keyword, list.setKeyword, list.status, list.setStatus, ["获得积分", "使用积分"], "流水 / 居民", "输入标题、居民姓名或流水号")} onSearch={list.apply} onReset={list.reset} />
+      <AdminCard title="积分流水" desc="最近 500 条居民积分收支明细">
         <AdminTable
           columns={[
             { title: "流水标题", render: (r: (typeof source)[number]) => <span className="cell-title">{r.title}</span> },
-            { title: "类型", render: (r: (typeof source)[number]) => <StatusPill status={r.amount > 0 ? "已通过" : "已完成"} /> },
+            { title: "居民", render: r => r.residentName || "—" },
+            { title: "类型", render: r => r.amount > 0 ? "获得积分" : "使用积分" },
+            { title: "变动后余额", render: r => r.balanceAfter ?? "—" },
             { title: "积分变动", render: (r: (typeof source)[number]) => <span className={r.amount > 0 ? "cell-strong" : "admin-danger"}>{r.amount > 0 ? "+" : ""}{r.amount}</span> },
             { title: "时间", render: (r: (typeof source)[number]) => r.date },
             { title: "流水号", render: (r: (typeof source)[number]) => r.id },
@@ -989,16 +928,16 @@ const emptyRewardForm: RewardForm = {
 };
 
 export function RewardsAdmin() {
-  const { rewards, state, addReward, updateReward, removeReward } = useCommunity();
+  const { rewards, state, addReward, updateReward, removeReward } = useAdminCommunity();
   const { flash, setFlash } = useFlash();
-  const [offline, setOffline] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [form, setForm] = useState<RewardForm>(emptyRewardForm);
   const source = rewards.map(item => ({
     ...item,
     claimed: state.orders.filter(order => order.rewardId === item.id).length,
-    online: !offline.includes(item.id),
+    online: item.active !== false,
   }));
   const detailReward = source.find(item => item.id === detailId);
   const list = useList(source, (row, keyword, status) =>
@@ -1025,17 +964,17 @@ export function RewardsAdmin() {
     });
     setOpen(true);
   };
-  const readImage = (file?: File) => {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setFlash({ ok: false, text: "请选择图片文件。" });
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => setForm(prev => ({ ...prev, image: String(reader.result || "") }));
-    reader.readAsDataURL(file);
+  const readImage = async (file?: File) => {
+    if (!file || uploading) return;
+    setUploading(true);
+    setFlash(null);
+    try {
+      const image = await uploadAdminImage(file);
+      setForm(prev => ({ ...prev, image }));
+    } catch (error) { setFlash({ ok: false, text: getErrorMessage(error) }); }
+    finally { setUploading(false); }
   };
-  const save = () => {
+  const save = async () => {
     if (!form.title.trim()) {
       setFlash({ ok: false, text: "请填写权益名称。" });
       return;
@@ -1051,14 +990,14 @@ export function RewardsAdmin() {
       image: form.image.trim() || undefined,
       ...(form.id ? { id: form.id } : {}),
     };
-    const result = form.id ? updateReward(form.id, payload) : addReward(payload);
+    const result = await (form.id ? updateReward(form.id, payload) : addReward(payload));
     setFlash(toFlash(result));
     if (result.ok) {
       setOpen(false);
       setForm({ ...emptyRewardForm });
     }
   };
-  const remove = (id: string) => setFlash(toFlash(removeReward(id)));
+  const remove = async (id: string) => setFlash(toFlash(await removeReward(id)));
 
   return (
     <>
@@ -1083,7 +1022,7 @@ export function RewardsAdmin() {
                 <LinkButton label="详情" onClick={() => setDetailId(r.id)} />
                 {customIds.has(r.id) && <LinkButton label="编辑" onClick={() => openEdit(r)} />}
                 {customIds.has(r.id) && <LinkButton label="删除" tone="danger" onClick={() => remove(r.id)} />}
-                <LinkButton label={r.online ? "下架" : "上架"} tone={r.online ? "danger" : "primary"} onClick={() => setOffline(prev => r.online ? [...prev, r.id] : prev.filter(id => id !== r.id))} />
+                <LinkButton label={r.online ? "下架" : "上架"} tone={r.online ? "danger" : "primary"} onClick={async () => setFlash(toFlash(await updateReward(r.id, { active: !r.online })))} />
               </>
             ) },
           ]}
@@ -1092,7 +1031,7 @@ export function RewardsAdmin() {
         />
         <AdminPager total={list.rows.length} page={list.page} size={PAGE_SIZE} onPage={list.setPage} />
       </AdminCard>
-      <AdminModal open={open} title={form.id ? "编辑权益" : "新增权益"} onClose={() => setOpen(false)} onSave={save}>
+      <AdminModal open={open} title={form.id ? "编辑权益" : "新增权益"} onClose={() => { if (!uploading) setOpen(false); }} onSave={uploading ? undefined : save}>
         <div className="admin-form-field">
           <span>封面图片（上传或填写图片地址）</span>
           <div className="admin-image-picker">
@@ -1100,7 +1039,9 @@ export function RewardsAdmin() {
               {form.image ? <img src={form.image} alt="封面预览" /> : <span>暂无封面</span>}
             </div>
             <div className="admin-image-controls">
-              <input type="file" accept="image/*" onChange={e => readImage(e.target.files?.[0])} />
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={uploading} onChange={e => { void readImage(e.target.files?.[0]); e.target.value = ""; }} />
+              {uploading && <span>正在上传图片…</span>}
+              {flash && !flash.ok && <AdminFlash flash={flash} />}
               <input value={form.image.startsWith("data:") ? "" : form.image} onChange={e => setForm({ ...form, image: e.target.value })} placeholder="或粘贴图片 URL" />
               {form.image && <button type="button" className="admin-link-btn is-danger" onClick={() => setForm({ ...form, image: "" })}>清除图片</button>}
             </div>
@@ -1147,32 +1088,48 @@ export function RewardsAdmin() {
 /* ---------------- 兑换记录 ---------------- */
 
 export function OrdersAdmin() {
-  const { state, rewards } = useCommunity();
-  const [used, setUsed] = useState<string[]>([]);
+  const { state, rewards, redeemOrder } = useAdminCommunity();
+  const { flash, setFlash } = useFlash();
+  const [target, setTarget] = useState<{ id: string; code: string } | null>(null);
+  const [pending, setPending] = useState(false);
+  const redeem = async () => {
+    if (!target || pending) return;
+    setPending(true);
+    try {
+      const result = await redeemOrder(target.id);
+      setFlash(toFlash(result));
+      if (result.ok) setTarget(null);
+    } finally { setPending(false); }
+  };
   const source = state.orders.map(order => ({
     ...order,
-    title: rewards.find(item => item.id === order.rewardId)?.title ?? order.rewardId,
-    status: used.includes(order.id) || order.status === "used" ? "已使用" : "待使用",
+    title: order.rewardTitle ?? rewards.find(item => item.id === order.rewardId)?.title ?? order.rewardId,
+    status: order.status === "used" ? "已使用" : order.status === "cancelled" ? "已取消" : "待使用",
   }));
   const list = useList(source, (row, keyword, status) => (status === "全部" || row.status === status) && `${row.title}${row.code}`.includes(keyword));
   return (
     <>
-      <FilterBar fields={filterFields(list.keyword, list.setKeyword, list.status, list.setStatus, ["待使用", "已使用"], "权益 / 兑换码", "输入权益名称或兑换码")} onSearch={list.apply} onReset={list.reset} />
+      <AdminFlash flash={flash} />
+      <FilterBar fields={filterFields(list.keyword, list.setKeyword, list.status, list.setStatus, ["待使用", "已使用", "已取消"], "权益 / 兑换码", "输入权益名称或兑换码")} onSearch={list.apply} onReset={list.reset} />
       <AdminCard title="权益兑换记录" desc="兑换码生成与核销记录">
         <AdminTable
           columns={[
             { title: "权益名称", render: (r: (typeof source)[number]) => <span className="cell-title">{r.title}</span> },
             { title: "兑换码", render: (r: (typeof source)[number]) => r.code },
-            { title: "居民", render: () => "林晓（演示账号）" },
+            { title: "居民", render: (r: (typeof source)[number]) => r.residentName ?? "—" },
             { title: "兑换时间", render: (r: (typeof source)[number]) => r.date },
             { title: "状态", render: (r: (typeof source)[number]) => <StatusPill status={r.status} /> },
-            { title: "操作", render: (r: (typeof source)[number]) => r.status === "待使用" ? <LinkButton label="核销" onClick={() => setUsed(prev => [...prev, r.id])} /> : <span className="admin-muted">已核销</span> },
+            { title: "操作", render: (r: (typeof source)[number]) => r.status === "待使用" ? <LinkButton label="核销" onClick={() => { setFlash(null); setTarget(r); }} /> : <span className="admin-muted">—</span> },
           ]}
           rows={list.paged}
           rowKey={r => r.id}
         />
         <AdminPager total={list.rows.length} page={list.page} size={PAGE_SIZE} onPage={list.setPage} />
       </AdminCard>
+      <AdminModal open={!!target} title="确认核销" onClose={() => { if (!pending) setTarget(null); }} onSave={pending ? undefined : redeem}>
+        <p>确认核销兑换码「{target?.code}」？核销后不能重复使用。</p>
+        {flash && !flash.ok && <AdminFlash flash={flash} />}
+      </AdminModal>
     </>
   );
 }
@@ -1180,7 +1137,7 @@ export function OrdersAdmin() {
 /* ---------------- 意见反馈管理 ---------------- */
 
 export function TopicsAdmin() {
-  const { state, replyFeedback, removeFeedback } = useCommunity();
+  const { state, replyFeedback, removeFeedback } = useAdminCommunity();
   const { flash, setFlash } = useFlash();
   const [detail, setDetail] = useState<string | null>(null);
   const [replyTarget, setReplyTarget] = useState<string | null>(null);
@@ -1203,16 +1160,16 @@ export function TopicsAdmin() {
     setReplyText(row.reply || "");
     setReplyStatus(row.status === "待处理" ? "已回复" : row.status);
   };
-  const saveReply = () => {
+  const saveReply = async () => {
     if (!replyTarget) return;
-    const result = replyFeedback(replyTarget, replyText, replyStatus);
+    const result = await replyFeedback(replyTarget, replyText, replyStatus);
     setFlash(toFlash(result));
     if (result.ok) {
       setReplyTarget(null);
       setReplyText("");
     }
   };
-  const remove = (id: string) => setFlash(toFlash(removeFeedback(id)));
+  const remove = async (id: string) => setFlash(toFlash(await removeFeedback(id)));
 
   return (
     <>
@@ -1346,41 +1303,59 @@ export function TopicsAdmin() {
 
 /* ---------------- 通知公告 ---------------- */
 
-type Notice = { id: string; title: string; type: string; date: string; content: string; status: "已发布" | "草稿" };
-
-const seedNotices: Notice[] = [
-  { id: "n1", title: "社区积分，让志愿付出更有回响", type: "积分通兑", date: "2026-10-21", content: "志愿服务完成并经确认后获得积分，可兑换商家好礼与公共服务。", status: "已发布" },
-  { id: "n2", title: "参加服务前，请留意活动安排", type: "温馨提醒", date: "2026-10-21", content: "查看服务地点与报名条件，按时参与活动。", status: "已发布" },
-  { id: "n3", title: "关于开展社区花园共建的通知", type: "活动通知", date: "2026-10-18", content: "本周末开展花园共建，欢迎居民报名参与。", status: "草稿" },
-];
+type Notice = { id: string; title: string; date: string; content: string; status: "已发布" | "草稿" };
+const emptyNotice = { title: "", content: "", status: "草稿" as Notice["status"] };
 
 export function NoticesAdmin() {
-  const [notices, setNotices] = useState(seedNotices);
+  const [notices, setNotices] = useState<Notice[]>([]);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ title: "", type: "活动通知", content: "" });
+  const [editing, setEditing] = useState<string | null>(null);
+  const [form, setForm] = useState(emptyNotice);
   const { flash, setFlash } = useFlash();
+  useEffect(() => {
+    let active = true;
+    void apiRequest<Notice[]>("/admin/notices").then(rows => { if (active) setNotices(rows); })
+      .catch(error => { if (active) setFlash({ ok: false, text: getErrorMessage(error) }); });
+    return () => { active = false; };
+  }, [setFlash]);
   const list = useList(notices, (row, keyword, status) => (status === "全部" || row.status === status) && row.title.includes(keyword));
-  const add = () => {
+  const openForm = (row?: Notice) => {
+    setEditing(row?.id ?? null);
+    setForm(row ? { title: row.title, content: row.content, status: row.status } : emptyNotice);
+    setOpen(true);
+  };
+  const save = async () => {
     if (!form.title.trim()) { setFlash({ ok: false, text: "请填写公告标题。" }); return; }
-    setNotices(prev => [{ id: `n-${Date.now()}`, title: form.title.trim(), type: form.type, content: form.content, date: "2026-12-10", status: "已发布" }, ...prev]);
-    setOpen(false); setForm({ title: "", type: "活动通知", content: "" });
-    setFlash({ ok: true, text: "公告已发布，居民端通知页可见。" });
+    try {
+      const row = await apiRequest<Notice>(editing ? `/admin/notices/${encodeURIComponent(editing)}` : "/admin/notices", {
+        method: editing ? "PATCH" : "POST", body: { ...form, title: form.title.trim() },
+      });
+      setNotices(prev => editing ? prev.map(item => item.id === row.id ? row : item) : [row, ...prev]);
+      setOpen(false);
+      setFlash({ ok: true, text: "公告已保存。" });
+    } catch (error) { setFlash({ ok: false, text: getErrorMessage(error) }); }
+  };
+  const remove = async (id: string) => {
+    if (!window.confirm("确认删除该公告？")) return;
+    try {
+      await apiRequest(`/admin/notices/${encodeURIComponent(id)}`, { method: "DELETE" });
+      setNotices(prev => prev.filter(item => item.id !== id));
+    } catch (error) { setFlash({ ok: false, text: getErrorMessage(error) }); }
   };
   return (
     <>
       <AdminFlash flash={flash} />
       <FilterBar fields={filterFields(list.keyword, list.setKeyword, list.status, list.setStatus, ["已发布", "草稿"], "公告标题", "输入公告标题")} onSearch={list.apply} onReset={list.reset} />
-      <AdminCard title="通知公告" desc="居民端「社区通知」内容维护" action={<AdminButton onClick={() => setOpen(true)}><Plus size={14} /> 新增公告</AdminButton>}>
+      <AdminCard title="通知公告" desc="居民端「社区通知」内容维护" action={<AdminButton onClick={() => openForm()}><Plus size={14} /> 新增公告</AdminButton>}>
         <AdminTable
           columns={[
             { title: "公告标题", render: (r: Notice) => <><span className="cell-title">{r.title}</span><span className="cell-sub">{r.content}</span></> },
-            { title: "类型", render: (r: Notice) => r.type },
             { title: "发布时间", render: (r: Notice) => r.date },
             { title: "状态", render: (r: Notice) => <StatusPill status={r.status} /> },
             { title: "操作", render: (r: Notice) => (
               <>
-                <LinkButton label="编辑" onClick={() => setFlash({ ok: true, text: "演示环境：编辑内容请在移动端原型中调整。" })} />
-                <LinkButton label="删除" tone="danger" onClick={() => setNotices(prev => prev.filter(item => item.id !== r.id))} />
+                <LinkButton label="编辑" onClick={() => openForm(r)} />
+                <LinkButton label="删除" tone="danger" onClick={() => { void remove(r.id); }} />
               </>
             ) },
           ]}
@@ -1389,9 +1364,9 @@ export function NoticesAdmin() {
         />
         <AdminPager total={list.rows.length} page={list.page} size={PAGE_SIZE} onPage={list.setPage} />
       </AdminCard>
-      <AdminModal open={open} title="新增公告" onClose={() => setOpen(false)} onSave={add}>
+      <AdminModal open={open} title={editing ? "编辑公告" : "新增公告"} onClose={() => setOpen(false)} onSave={save}>
         <AdminFormField label="公告标题"><input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} /></AdminFormField>
-        <AdminFormField label="公告类型"><select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>{["积分通兑", "温馨提醒", "活动通知"].map(i => <option key={i}>{i}</option>)}</select></AdminFormField>
+        <AdminFormField label="发布状态"><select value={form.status} onChange={e => setForm({ ...form, status: e.target.value as Notice["status"] })}><option>草稿</option><option>已发布</option></select></AdminFormField>
         <AdminFormField label="公告内容"><textarea value={form.content} onChange={e => setForm({ ...form, content: e.target.value })} /></AdminFormField>
       </AdminModal>
     </>
@@ -1407,10 +1382,10 @@ export function HelpAdmin() {
     { step: "03", title: "社区活动", desc: "发布社区活动、查看详情查看报名人员与报名进度。" },
     { step: "04", title: "积分与兑换", desc: "查看积分流水、权益库存与兑换码核销记录。" },
     { step: "05", title: "系统管理", desc: "维护管理员角色、操作日志、首页配置与系统参数。" },
-    { step: "06", title: "数据说明", desc: "所有数据保存在当前浏览器 localStorage，两端共享演示状态。" },
+    { step: "06", title: "数据说明", desc: "业务数据由后台服务保存，小程序刷新后读取最新数据。" },
   ];
   return (
-    <AdminCard title="后台使用说明" desc="清水湾社区乐龄共建平台 · 原型演示指南">
+    <AdminCard title="后台使用说明" desc="清水湾社区乐龄共建平台 · 运营使用指南">
       <div className="admin-help-grid">
         {rows.map(row => (
           <div key={row.step}>
